@@ -1,31 +1,40 @@
 extends Node3D
-## Builds a run from the seed and rides it.
+## Builds a run from the seed and rides it. The title screen picks the seed, mountain, path
+## and time of day (GameSettings); set `override_choices` to use the ones below instead (handy
+## when running this scene straight from the editor).
 ##
 ## Command line (after `--`): --seed=N, --autoplay (ride at once, no menu),
 ## --fast=K (K times speed), --quit-on-finish, --shots=DIR (save screenshots along the
 ## ride, for testing), --offroad=F (autoplay steers off onto the grass at F of the way down,
-## to test stepping off), --wide (start with the WIDE camera), --mountain=towering|long|steep.
+## to test stepping off), --wide / --very-close (start with that camera),
+## --mountain=towering|long|steep, --path=thin|medium|wide,
+## --time=morning|afternoon|magic|night|sunset, --tour=F,F@deg,... (stills, then quit).
 
-## How the mountain is made taller (pick one in the menu too):
+## Use the choices below rather than the title screen's.
+@export var override_choices := false
+@export var run_seed := 2026
+## How the mountain is made taller:
 ## LONG: start mountain_scale times higher, with a road that much longer (same steepness).
 ## STEEP: start mountain_scale times higher on the usual length of road.
 ## TOWERING: the usual road, starting a bit higher on the shoulder of a big mountain whose
 ## summit is mountain_scale times the usual start height.
-enum Mountain { TOWERING, LONG, STEEP }
-const MOUNTAIN_NAMES := ["Towering", "Long", "Steep"]
-
-@export var seed := 2026
-@export var mountain := Mountain.TOWERING
+@export_enum("Towering", "Long", "Steep") var mountain := 0
+@export_enum("Thin path", "Medium road", "Wide road") var path_width := 2
+@export_enum("Morning", "Afternoon", "Magic hour", "Moonlit night", "Sunset ride") var time_of_day := 1
 ## How much higher than the original 430 m start (3 = about 1,300 m).
 @export_range(1.0, 5.0, 0.1) var mountain_scale := 3.0
 ## Soft top speed: drag builds up as you near it, so you ease into it. Tucking runs a
 ## little past it.
 @export_range(20.0, 200.0, 1.0) var top_speed_kmh := 70.0
-## Your own models for the scenery (leave empty for the placeholders).
+## Your own models for the scenery, rider and board (leave empty for the placeholders).
 @export var props: PropSet
+## The afternoon sun (the other times of day have their own).
 @export_range(5.0, 80.0) var sun_elevation := 36.0
 ## Degrees left (-) or right (+) of straight down the course.
 @export_range(-180.0, 180.0) var sun_azimuth := -38.0
+
+## Half the road's width for each path choice.
+const HALF_WIDTHS := [1.3, 2.4, 3.6]
 
 enum State { LOADING, MENU, RIDING, FINISHED }
 
@@ -44,11 +53,13 @@ var _sea: MeshInstance3D
 var _mats := {}
 var _noise_tex: NoiseTexture2D
 var _toon_shader: Shader
-var _built_seed := -1
-var _built_mountain := -1
+var _built := ""
+var _music: RideMusic
+var _daylight: Daylight
+var _lamps: StreetLights
+var _road: Road
 var _surf_near := 0.0
 var _sea_coast: SeaCoast
-var _blur_on := true
 var _autoplay := false
 var _quit_on_finish := false
 var _shots_dir := ""
@@ -58,13 +69,18 @@ var _tour: Array[float] = []
 var _tour_yaw: Array[float] = []
 var _look_drag := Vector2.ZERO
 var _offroad := -1.0
-var _wide := false
+var _camera_arg := -1
 
 
 func _ready() -> void:
+	if not override_choices:
+		run_seed = GameSettings.ride_seed
+		mountain = GameSettings.mountain
+		path_width = GameSettings.path_width
+		time_of_day = GameSettings.time_of_day
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="):
-			seed = int(arg.get_slice("=", 1))
+			run_seed = int(arg.get_slice("=", 1))
 		elif arg == "--autoplay":
 			_autoplay = true
 		elif arg.begins_with("--fast="):
@@ -72,11 +88,21 @@ func _ready() -> void:
 		elif arg.begins_with("--offroad="):
 			_offroad = float(arg.get_slice("=", 1))
 		elif arg.begins_with("--mountain="):
-			var m: int = MOUNTAIN_NAMES.map(func(x: String) -> String: return x.to_lower()).find(arg.get_slice("=", 1).to_lower())
+			var m: int = ["towering", "long", "steep"].find(arg.get_slice("=", 1).to_lower())
 			if m >= 0:
-				mountain = m as Mountain
+				mountain = m
+		elif arg.begins_with("--path="):
+			var m: int = ["thin", "medium", "wide"].find(arg.get_slice("=", 1).to_lower())
+			if m >= 0:
+				path_width = m
+		elif arg.begins_with("--time="):
+			var m: int = ["morning", "afternoon", "magic", "night", "sunset"].find(arg.get_slice("=", 1).to_lower())
+			if m >= 0:
+				time_of_day = m
 		elif arg == "--wide":
-			_wide = true
+			_camera_arg = ChaseCamera.Style.WIDE
+		elif arg == "--very-close":
+			_camera_arg = ChaseCamera.Style.VERY_CLOSE
 		elif arg == "--quit-on-finish":
 			_quit_on_finish = true
 		elif arg.begins_with("--tour="):
@@ -88,7 +114,14 @@ func _ready() -> void:
 			_shots_dir = arg.get_slice("=", 1)
 			_shot_marks = [0.002, 0.08, 0.2, 0.3, 0.45, 0.6, 0.72, 0.85, 0.93, 0.995]
 	_make_materials()
-	_place_sun()
+	_daylight = Daylight.new()
+	_daylight.sun = $Sun
+	_daylight.env = ($WorldEnvironment as WorldEnvironment).environment
+	_daylight.sky = _daylight.env.sky.sky_material as ShaderMaterial
+	_daylight.clouds = _mats.cloud
+	_daylight.water = _mats.water
+	_daylight.afternoon_elevation = sun_elevation
+	_daylight.afternoon_azimuth = sun_azimuth
 	_world = Node3D.new()
 	_world.name = "World"
 	add_child(_world)
@@ -107,22 +140,22 @@ func _ready() -> void:
 	_camera.far = 30000.0
 	add_child(_camera)
 	_camera.current = true
+	_camera.style = _camera_arg if _camera_arg >= 0 else GameSettings.camera_style
 	_hud = Hud.new()
 	add_child(_hud)
-	_hud.ride_requested.connect(_on_ride_requested)
-	_hud.new_seed_requested.connect(func(): _on_ride_requested(randi() % 100000))
-	_hud.mountain_selected.connect(func(m: int) -> void: mountain = m as Mountain)
+	_hud.resume_requested.connect(_resume)
+	_hud.restart_requested.connect(func() -> void: _on_ride_requested(run_seed))
+	_hud.new_seed_requested.connect(func() -> void: _on_ride_requested(randi() % 100000))
+	_hud.title_requested.connect(_to_title)
 	_audio = RideAudio.new()
 	add_child(_audio)
-	await _build(seed)
+	_music = RideMusic.new()
+	add_child(_music)
+	await _build(run_seed)
 	if not _tour.is_empty():
 		await _run_tour()
 		return
-	if _autoplay:
-		_start_ride()
-	else:
-		state = State.MENU
-		_hud.show_menu(seed, mountain)
+	_start_ride()
 
 
 # --- Materials and light -----------------------------------------------------------------
@@ -173,20 +206,12 @@ func _shader_mat(path: String) -> ShaderMaterial:
 	return m
 
 
-func _place_sun() -> void:
-	var to_sun := Vector3(0, 0, -1).rotated(Vector3.UP, deg_to_rad(-sun_azimuth)) * cos(deg_to_rad(sun_elevation))
-	to_sun.y = sin(deg_to_rad(sun_elevation))
-	to_sun = to_sun.normalized()
-	var sun := $Sun as DirectionalLight3D
-	sun.global_transform = Transform3D(Basis.looking_at(-to_sun, Vector3.UP if absf(to_sun.y) < 0.99 else Vector3.FORWARD), Vector3.ZERO)
-	RenderingServer.global_shader_parameter_set("sun_direction", to_sun)
-
-
 # --- Building a run ----------------------------------------------------------------------
 
 func _build(p_seed: int) -> void:
 	state = State.LOADING
-	seed = p_seed
+	run_seed = p_seed
+	GameSettings.ride_seed = run_seed
 	# Cover the screen while the world is built, so it is never seen going together.
 	_hud.show_cover(true)
 	_world.visible = false
@@ -197,19 +222,20 @@ func _build(p_seed: int) -> void:
 	_stage_ms = t0
 	_progress("Planning the road", 0, 1)
 	course = Course.new()
+	course.half_width = HALF_WIDTHS[path_width]
 	var base_len := 3600.0
 	var base_h := 430.0
 	match mountain:
-		Mountain.LONG:
+		1: # Long
 			course.length = base_len * mountain_scale
 			course.start_elevation = base_h * mountain_scale
-		Mountain.STEEP:
+		2: # Steep
 			course.length = base_len
 			course.start_elevation = base_h * mountain_scale
 		_:
 			course.length = base_len
 			course.start_elevation = base_h * lerpf(1.0, mountain_scale, 0.25)
-	course.generate(seed)
+	course.generate(run_seed)
 	land = Land.new(course)
 	land.ridge_height = 320.0 * lerpf(1.0, mountain_scale, 0.35)
 	land.peak_height = maxf(base_h * mountain_scale, course.start_elevation + 380.0)
@@ -233,7 +259,19 @@ func _build(p_seed: int) -> void:
 	_progress("Laying the road", 0, 1)
 	await get_tree().process_frame
 	var road := Road.new()
+	_road = road
 	road.name = "Road"
+	road.path_width = path_width
+	road.rail_style = Road.RailStyle.WOOD if path_width == 0 else Road.RailStyle.METAL
+	if props != null:
+		road.rail_section = props.rail_section
+		road.rail_post = props.rail_post
+		road.rail_post_spacing = props.rail_post_spacing
+		road.end_structure = props.end_structure
+	_mats.road.set_shader_parameter("half_width", course.half_width)
+	_mats.road.set_shader_parameter("centre_line", 1.0 if path_width == 2 else 0.0)
+	_mats.road.set_shader_parameter("edge_lines", 0.0 if path_width == 0 else 1.0)
+	_mats.road.set_shader_parameter("gravel", 1.0 if path_width == 0 else 0.0)
 	road.road_material = _mats.road
 	road.concrete_material = _mats.concrete
 	road.rail_material = _mats.rail
@@ -251,6 +289,7 @@ func _build(p_seed: int) -> void:
 	scenery.grass_material = _mats.grass
 	scenery.toon_material = _mats.toon
 	scenery.rock_material = _mats.rock
+	scenery.detail = GameSettings.detail_factor()
 	_world.add_child(scenery)
 	scenery.build(course, field, land, road, props)
 	_log("scenery placed")
@@ -261,6 +300,14 @@ func _build(p_seed: int) -> void:
 	_world.add_child(town)
 	town.build(course, field, _mats.terrain, _mats.toon, _mats.foliage, _mats.road, props)
 	town.moved.connect(_on_town_moved)
+	_lamps = StreetLights.new()
+	_lamps.name = "StreetLights"
+	_lamps.scene = props.street_light if props != null else null
+	_world.add_child(_lamps)
+	_lamps.build(course, field, road.rails, scenery.cottage_positions())
+	for xf in town.lamp_spots():
+		_lamps.add_lamp(town, xf)
+	_log("%d street lights" % _lamps.count())
 	_sea = MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(70000, 70000)
@@ -278,16 +325,16 @@ func _build(p_seed: int) -> void:
 	var clouds := Clouds.new()
 	clouds.material = _mats.cloud
 	_world.add_child(clouds)
-	clouds.build(seed, Vector3(mid.x, 0.0, mid.z), Vector3(0, 0, -1), maxf(course.start_elevation - 430.0, 0.0) * 0.8)
+	clouds.build(run_seed, Vector3(mid.x, 0.0, mid.z), Vector3(0, 0, -1), maxf(course.start_elevation - 430.0, 0.0) * 0.8)
 	_log("town and sky done")
-	_rider.setup(course, _toon_shader)
+	_rider.setup(course, props)
 	_rider.field = field
 	_rider.top_speed = top_speed_kmh / 3.6
 	_rider.coast_lead = 60.0
 	_rider.coast = Course.along(town.coast_points(_rider.coast_lead), course.half_width)
 	_camera.field = field
-	if _wide:
-		_camera.style = ChaseCamera.Style.WIDE
+	_daylight.time = time_of_day
+	_daylight.update(0.0)
 	_camera.snap()
 	_world.visible = true
 	# Let a couple of frames draw (and the camera settle) under the cover, then lift it.
@@ -295,10 +342,14 @@ func _build(p_seed: int) -> void:
 		_camera.follow(0.1)
 		await get_tree().process_frame
 	_hud.show_cover(false)
-	_built_seed = seed
-	_built_mountain = mountain
+	_built = _build_key()
 	_hud.hide_loading()
-	print("[Downhill] seed %d ready in %.1f s" % [seed, (Time.get_ticks_msec() - t0) / 1000.0])
+	print("[Downhill] seed %d ready in %.1f s (%s, %s, %s)" % [run_seed, (Time.get_ticks_msec() - t0) / 1000.0,
+		GameSettings.MOUNTAIN_NAMES[mountain], GameSettings.PATH_NAMES[path_width], GameSettings.TIME_NAMES[time_of_day]])
+
+
+func _build_key() -> String:
+	return "%d/%d/%d/%d" % [run_seed, mountain, path_width, GameSettings.detail]
 
 
 func _progress(label: String, done: int, total: int) -> void:
@@ -317,7 +368,10 @@ func _on_ride_requested(p_seed: int) -> void:
 	if state == State.LOADING:
 		return
 	_hud.hide_cards()
-	if p_seed != _built_seed or mountain != _built_mountain:
+	get_tree().paused = false
+	run_seed = p_seed
+	if _build_key() != _built:
+		_music.stop()
 		await _build(p_seed)
 	_start_ride()
 
@@ -329,19 +383,43 @@ func _start_ride() -> void:
 	_rider.riding = true
 	state = State.RIDING
 	_hud.hide_cards()
+	_music.start(run_seed)
+	print("[Music] ", _music.description)
+
+
+func _pause() -> void:
+	if state != State.RIDING:
+		return
+	state = State.MENU
+	_hud.show_menu("Seed %d · %s · %s · %s\nMusic: %s" % [run_seed, GameSettings.MOUNTAIN_NAMES[mountain], GameSettings.PATH_NAMES[path_width], GameSettings.TIME_NAMES[time_of_day], _music.description])
+
+
+func _resume() -> void:
+	if state != State.MENU:
+		return
+	_hud.hide_cards()
+	state = State.RIDING
+	# Settings may have changed in the options.
+	_camera.style = GameSettings.camera_style
+
+
+func _to_title() -> void:
+	GameSettings.save_settings()
+	get_tree().change_scene_to_file("res://game/title.tscn")
 
 
 ## The ride is done as you roll into the village: show the stats while you coast on.
 func _on_arrived() -> void:
 	var t := _rider.arrival_time
-	print("[Downhill] arrived: %s mountain, ride %.1f s, arriving at %.0f km/h, top speed %.0f km/h, stepped off %d times, town moved %d times, hidden %.0f%% of the ride" % [
-		MOUNTAIN_NAMES[mountain], t, _rider.speed * 3.6, _rider.top_speed_reached * 3.6, _rider.step_offs, town.moves, 100.0 * town.hidden_seconds / maxf(t, 0.001)])
+	_music.resolve()
+	print("[Downhill] arrived: %s mountain, %s, ride %.1f s, arriving at %.0f km/h, top speed %.0f km/h, stepped off %d times, %.0f s on the grass, town moved %d times, hidden %.0f%% of the ride" % [
+		GameSettings.MOUNTAIN_NAMES[mountain], GameSettings.PATH_NAMES[path_width], t, _rider.speed * 3.6, _rider.top_speed_reached * 3.6, _rider.step_offs, _rider.grass_time, town.moves, 100.0 * town.hidden_seconds / maxf(t, 0.001)])
 	if _autoplay and _shots_dir == "" and not _quit_on_finish:
 		return
 	_snap_later("arrived", 6.0)
 	_snap_later("coasting", 30.0)
 	_hud.show_finish({
-		"seconds": t, "seed": seed, "mountain": MOUNTAIN_NAMES[mountain],
+		"seconds": t, "seed": run_seed, "mountain": GameSettings.MOUNTAIN_NAMES[mountain],
 		"top_kmh": _rider.top_speed_reached * 3.6, "km": course.length / 1000.0,
 		"drop": course.start_elevation, "step_offs": _rider.step_offs,
 	})
@@ -350,7 +428,8 @@ func _on_arrived() -> void:
 ## Rolled to a stop on the seafront.
 func _on_finished() -> void:
 	state = State.FINISHED
-	print("[Downhill] came to a stop on the seafront after %.0f m" % [_rider.s - _rider.coast_lead if _rider.coasting else 0.0])
+	var past := course.length - course.finish_s() + (_rider.s - _rider.coast_lead if _rider.coasting else _rider.s - course.length)
+	print("[Downhill] came to a stop %.0f m past the finish%s" % [past, " on the seafront" if _rider.coasting else ""])
 	if _quit_on_finish:
 		await get_tree().create_timer(0.5 * Engine.time_scale).timeout
 		get_tree().quit()
@@ -373,6 +452,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			_look_drag += event.relative * 0.005
 		elif event is InputEventScreenDrag:
 			_look_drag += event.relative * 0.006
+	if event.is_action_pressed("pause"):
+		if state == State.RIDING:
+			_pause()
+		elif state == State.MENU and not _hud.back():
+			_resume()
+		return
+	if event.is_action_pressed("camera") and state != State.LOADING:
+		_camera.style = (_camera.style + 1) % 3
+		_hud.toast("Camera: %s" % GameSettings.CAMERA_NAMES[_camera.style].to_lower())
+		return
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	match event.keycode:
@@ -381,25 +470,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_M:
 			_audio.set_muted(not _audio.muted)
 		KEY_B:
-			_blur_on = not _blur_on
-		KEY_C:
-			_camera.style = ChaseCamera.Style.WIDE if _camera.style == ChaseCamera.Style.CLOSE else ChaseCamera.Style.CLOSE
-			_hud.toast("Camera: %s" % ("wide in tight bends" if _camera.style == ChaseCamera.Style.WIDE else "close"))
+			GameSettings.speed_blur = not GameSettings.speed_blur
+			GameSettings.save_settings()
 		KEY_R:
-			if state != State.LOADING:
-				_on_ride_requested(seed)
+			if state == State.RIDING or state == State.FINISHED:
+				_on_ride_requested(run_seed)
 		KEY_N:
-			if state != State.LOADING:
+			if state == State.RIDING or state == State.FINISHED:
 				_on_ride_requested(randi() % 100000)
-		KEY_ESCAPE:
-			if state == State.RIDING:
-				_rider.riding = false
-				state = State.MENU
-				_hud.show_menu(seed, mountain)
 
 
 func _process(delta: float) -> void:
 	if course == null or state == State.LOADING:
+		return
+	if state == State.MENU:
+		_music.in_tunnel = true # hushed while paused
 		return
 	if state == State.RIDING:
 		var lean := Input.get_axis("lean_left", "lean_right") + _hud.touch_lean
@@ -446,7 +531,12 @@ func _process(delta: float) -> void:
 		_surf_near = 1.0 - smoothstep(40.0, 600.0, inland)
 	_audio.update(delta, _rider.speed if state == State.RIDING else 0.0, dark > 0.5)
 	_audio.update_surf(delta, _surf_near)
-	var blur := clampf((_rider.speed - 7.0) / 10.0, 0.0, 1.0) if _blur_on and state == State.RIDING else 0.0
+	_music.speed = clampf(_rider.speed / 18.0, 0.0, 1.0)
+	_music.openness = lerpf(_music.openness, 0.0 if town.hidden else 1.0, 1.0 - exp(-delta * 0.5))
+	_music.in_tunnel = dark > 0.5
+	_daylight.update(clampf(ride_s / course.length, 0.0, 1.0))
+	_lamps.update(delta, _camera.global_position, _daylight.lights)
+	var blur := clampf((_rider.speed - 7.0) / 10.0, 0.0, 1.0) if GameSettings.speed_blur and state == State.RIDING else 0.0
 	_hud.set_blur(blur)
 	_hud.set_corner("%d km/h" % int(_rider.speed * 3.6) if state == State.RIDING else "")
 	var hint := ""
@@ -459,11 +549,11 @@ func _process(delta: float) -> void:
 			hint = "On the grass: keep going out to stop and step off"
 	_hud.set_hint(hint)
 	if _hud.debug_visible:
-		_hud.set_debug("seed %d   %.0f / %.0f m (%.0f%%)   %d:%02d\ntown: %s, %.0f m beyond true place (target %.0f), moved %d times%s\nfps %d" % [
-			seed, _rider.s, course.length, 100.0 * _rider.s / course.length,
-			int(_rider.ride_time) / 60, int(_rider.ride_time) % 60,
+		_hud.set_debug("seed %d   %.0f / %.0f m (%.0f%%)   %d:%02d\ntown: %s, %.0f m beyond true place (target %.0f), moved %d times%s\nmusic: %s\nfps %d" % [
+			run_seed, _rider.s, course.length, 100.0 * _rider.s / course.length,
+			int(_rider.ride_time / 60.0), int(_rider.ride_time) % 60,
 			"hidden" if town.hidden else "in view", town.extra, town.target_extra, town.moves,
-			"  (true place, locked)" if town.locked else "", Engine.get_frames_per_second()])
+			"  (true place, locked)" if town.locked else "", _music.description, Engine.get_frames_per_second()])
 	else:
 		_hud.set_debug("")
 	_take_shots()
@@ -493,20 +583,21 @@ func _run_tour() -> void:
 			RenderingServer.global_shader_parameter_set("tunnel_dark", course.tunnel_ramp(_rider.s, 10.0))
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
-		var path := "%s/tour_seed%d_%03d%s.png" % [dir, seed, int(f * 1000.0), "" if is_nan(_tour_yaw[ti]) else "_look%d" % int(_tour_yaw[ti])]
+		_daylight.update(f)
+		var path := "%s/tour_seed%d_%03d%s.png" % [dir, run_seed, int(f * 1000.0), "" if is_nan(_tour_yaw[ti]) else "_look%d" % int(_tour_yaw[ti])]
 		get_viewport().get_texture().get_image().save_png(path)
 		print("[Tour] %s  town %.0f m beyond its true place, %s" % [path, town.extra, "hidden" if town.is_hidden(_camera, _rider.s) else "IN VIEW"])
 	get_tree().quit()
 
 
 ## With --shots: save a screenshot `seconds` (game time) from now.
-func _snap_later(name: String, seconds: float) -> void:
+func _snap_later(label: String, seconds: float) -> void:
 	if _shots_dir == "":
 		return
 	await get_tree().create_timer(seconds).timeout
 	await RenderingServer.frame_post_draw
 	DirAccess.make_dir_recursive_absolute(_shots_dir)
-	var path := "%s/seed%d_%s.png" % [_shots_dir, seed, name]
+	var path := "%s/seed%d_%s.png" % [_shots_dir, run_seed, label]
 	get_viewport().get_texture().get_image().save_png(path)
 	print("[Shots] ", path)
 
@@ -520,6 +611,6 @@ func _take_shots() -> void:
 		await RenderingServer.frame_post_draw
 		var img := get_viewport().get_texture().get_image()
 		DirAccess.make_dir_recursive_absolute(_shots_dir)
-		var path := "%s/seed%d_%03d.png" % [_shots_dir, seed, int(mark * 1000.0)]
+		var path := "%s/seed%d_%03d.png" % [_shots_dir, run_seed, int(mark * 1000.0)]
 		img.save_png(path)
 		print("[Shots] ", path)

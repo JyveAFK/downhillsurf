@@ -14,8 +14,10 @@ const STEP := 1.0
 const MAX_HEADING := 1.3
 ## Heading of the straight legs between hairpins (about 81 degrees across the slope).
 const HAIRPIN_HEADING := 1.42
+## Slope of the last straight into the village (3.5%: you roll in at about 20-25 km/h).
+const FINAL_GRADE := 0.035
 
-var seed: int = 1
+var run_seed: int = 1
 ## Length of the road in metres (set before generate()). About 3.6 km rides in about six
 ## minutes.
 var length: float = 3600.0
@@ -25,6 +27,11 @@ var start_elevation: float = 430.0 ## Set before generate().
 var end_elevation: float = 3.2
 ## Metres of gentle, straight road at the end, rolling into the village.
 var final_approach: float = 170.0
+
+
+## Where the ride is done: the start of the last straight (the finish arch).
+func finish_s() -> float:
+	return length - final_approach
 
 var points := PackedVector3Array() ## Centre line, y = road surface height.
 var headings := PackedFloat32Array()
@@ -43,9 +50,9 @@ var _stack := PackedFloat32Array() # 0..1, how much the road here is switchbacks
 
 
 func generate(p_seed: int) -> void:
-	seed = p_seed
+	run_seed = p_seed
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(seed * 7919 + 17)
+	rng.seed = hash(run_seed * 7919 + 17)
 	var n := int(length / STEP) + 1
 	_plan_curvature(rng, n)
 	_integrate(n)
@@ -260,22 +267,32 @@ func _plan_elevation(rng: RandomNumberGenerator, n: int) -> void:
 	# Grade profile: steady descent that eases off for the final approach.
 	var grade := PackedFloat32Array()
 	grade.resize(n)
-	var total := 0.0
 	for i in n:
 		var s := float(i)
 		# Steeper early, gentler later: a concave valley, so from high up you can see far
 		# down to the sea over the lower land.
 		var g := pow(1.0 - 0.75 * s / length, 1.6)
-		# Ease off into the village, but keep rolling: still a gentle slope at the very end.
-		g *= 1.0 - 0.7 * smoothstep(length - final_approach - 140.0, length - final_approach + 40.0, s)
 		g *= 0.55 + 0.45 * smoothstep(0.0, 120.0, s)
 		# Flatter through tight turns, as real hairpins are.
 		g *= lerpf(1.0, 0.5, smoothstep(1.0 / 45.0, 1.0 / 16.0, absf(curvatures[i])))
 		# Gentler along switchback legs, so the face they climb down is not a cliff.
 		g *= lerpf(1.0, 0.6, smoothstep(1.2, 1.38, absf(headings[i])))
 		grade[i] = g
-		total += g
-	var scale := (start_elevation - end_elevation) / total
+	# The last straight keeps a steady, gentle slope (FINAL_GRADE), so you roll on into the
+	# village instead of grinding to a halt; the rest of the drop is shared out above it.
+	var sum_w := 0.0
+	var rest := 0.0
+	var ws := PackedFloat32Array()
+	ws.resize(n)
+	for i in n:
+		var w := smoothstep(length - final_approach - 160.0, length - final_approach, float(i))
+		ws[i] = w
+		sum_w += w
+		rest += (1.0 - w) * grade[i]
+	var scale := (start_elevation - end_elevation - FINAL_GRADE * sum_w) / maxf(rest, 0.001)
+	for i in n:
+		grade[i] = lerpf(grade[i] * scale, FINAL_GRADE, ws[i])
+	scale = 1.0
 	var waves := []
 	for i in 3:
 		var lam := rng.randf_range(170.0, 420.0)

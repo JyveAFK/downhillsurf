@@ -1,13 +1,11 @@
 class_name RideAudio
 extends Node
-## A soft wind rush that rises with speed, and slow procedural chimes (a pentatonic
-## wind-chime) with reverb. Every sound is synthesised at start-up, so there are no audio
-## files. Turn either off with `wind_enabled` / `chimes_enabled`, or M in game to mute.
+## A soft wind rush that rises with speed (Wind bus) and gentle surf near the sea (Surf
+## bus). The music is RideMusic. Every sound is synthesised at start-up, so there are no
+## audio files. M in game mutes everything.
 
 @export var wind_enabled := true
-@export var chimes_enabled := true
 @export_range(-40.0, 6.0) var wind_db := -14.0
-@export_range(-40.0, 6.0) var chimes_db := -17.0
 ## Gentle surf on the shore, heard as you come near the sea.
 @export var surf_enabled := true
 @export_range(-40.0, 6.0) var surf_db := -12.0
@@ -16,56 +14,29 @@ const RATE := 22050
 
 var _wind: AudioStreamPlayer
 var _surf: AudioStreamPlayer
-var _voices: Array[AudioStreamPlayer] = []
-var _bell: AudioStreamWAV
-var _notes := PackedFloat32Array() ## Pitch scales of the scale's notes.
-var _next_chime := 2.0
-var _rng := RandomNumberGenerator.new()
-var _bus := "Chimes"
 var muted := false
 
 
 func _ready() -> void:
-	_rng.randomize()
-	if AudioServer.get_bus_index(_bus) < 0:
-		AudioServer.add_bus()
-		var i := AudioServer.bus_count - 1
-		AudioServer.set_bus_name(i, _bus)
-		var reverb := AudioEffectReverb.new()
-		reverb.room_size = 0.85
-		reverb.damping = 0.4
-		reverb.wet = 0.45
-		reverb.dry = 0.8
-		AudioServer.add_bus_effect(i, reverb)
 	if wind_enabled:
 		_wind = AudioStreamPlayer.new()
+		_wind.bus = "Wind"
 		_wind.stream = _make_wind()
 		_wind.volume_db = -60.0
 		add_child(_wind)
 		_wind.play()
 	if surf_enabled:
 		_surf = AudioStreamPlayer.new()
+		_surf.bus = "Surf"
 		_surf.stream = _make_surf()
 		_surf.volume_db = -80.0
 		add_child(_surf)
 		_surf.play()
-	if chimes_enabled:
-		# C major pentatonic over two octaves, around C5.
-		# One bell sample, played at different pitches.
-		_bell = _make_chime(523.25)
-		for semis in [0, 2, 4, 7, 9, 12, 14, 16, 19, 21]:
-			_notes.append(pow(2.0, float(semis) / 12.0))
-		for i in 6:
-			var p := AudioStreamPlayer.new()
-			p.bus = _bus
-			p.volume_db = chimes_db
-			add_child(p)
-			_voices.append(p)
 
 
 func set_muted(value: bool) -> void:
 	muted = value
-	AudioServer.set_bus_mute(0, muted)
+	AudioServer.set_bus_mute(0, muted or GameSettings.volume["Master"] <= 0.001)
 
 
 ## How near the sea is, 0 (far) .. 1 (on the seafront). Call every frame.
@@ -82,27 +53,6 @@ func update(delta: float, speed: float, in_tunnel: bool) -> void:
 		var target := wind_db - 22.0 * (1.0 - t) + (3.0 if in_tunnel else 0.0)
 		_wind.volume_db = lerpf(_wind.volume_db, target, 1.0 - exp(-delta * 2.0))
 		_wind.pitch_scale = lerpf(0.75, 1.35, t)
-	if _notes.is_empty():
-		return
-	_next_chime -= delta
-	if _next_chime <= 0.0:
-		_next_chime = _rng.randf_range(1.2, 4.5)
-		var count := 1 if _rng.randf() < 0.6 else 2
-		for i in count:
-			var v := _free_voice()
-			if v == null:
-				return
-			v.stream = _bell
-			v.pitch_scale = _notes[_rng.randi() % _notes.size()]
-			v.volume_db = chimes_db + _rng.randf_range(-6.0, 0.0)
-			v.play()
-
-
-func _free_voice() -> AudioStreamPlayer:
-	for v in _voices:
-		if not v.playing:
-			return v
-	return null
 
 
 func _make_wind() -> AudioStreamWAV:
@@ -169,23 +119,6 @@ func _make_surf() -> AudioStreamWAV:
 	wav.loop_begin = 0
 	wav.loop_end = n
 	return wav
-
-
-func _make_chime(freq: float) -> AudioStreamWAV:
-	# A bell: a few inharmonic partials, each with its own decay, and a soft strike.
-	var seconds := 4.0
-	var n := int(RATE * seconds)
-	var samples := PackedFloat32Array()
-	samples.resize(n)
-	var partials := [[1.0, 1.0, 1.1], [2.76, 0.45, 2.2], [5.4, 0.2, 3.5], [0.5, 0.25, 0.8]]
-	for i in n:
-		var t := float(i) / RATE
-		var v := 0.0
-		for p in partials:
-			v += sin(TAU * freq * p[0] * t) * p[1] * exp(-t * p[2])
-		v *= minf(t / 0.004, 1.0)
-		samples[i] = v * 0.35
-	return _to_wav(samples)
 
 
 func _to_wav(samples: PackedFloat32Array) -> AudioStreamWAV:

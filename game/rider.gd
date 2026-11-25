@@ -12,9 +12,9 @@ extends Node3D
 ## to a stop out there and the rider steps off onto the grass to enjoy the view; W hops back
 ## on and pushes off. W also pushes when slow, and tucks (less drag) when moving.
 ##
-## At the end of the road the ride is done (`arrived`), and the rider switches onto the
-## seafront road (`coast`) and coasts along it through the village until they roll to a stop
-## (`finished`).
+## Through the finish at the start of the last straight the ride is done (`arrived`); at the
+## end of the road the rider switches onto the seafront road (`coast`) and coasts along it
+## through the village until they roll to a stop (`finished`).
 
 signal arrived
 signal finished
@@ -50,9 +50,12 @@ var coast: Course
 ## Metres of the main road's end that `coast` starts with (it overlaps, for a seamless switch).
 var coast_lead := 0.0
 var coasting := false
+## True once past the finish (the start of the last straight).
+var has_arrived := false
 var field: WorldField
 var top_speed_reached := 0.0 ## m/s, this ride
 var step_offs := 0
+var grass_time := 0.0 ## Seconds spent past the edge line, this ride.
 var arrival_time := 0.0
 var rails := PackedByteArray() ## From Road: per 2 m, bit 1 = rail on the left, bit 2 = right.
 var mode := Mode.RIDE
@@ -80,28 +83,26 @@ var _push_was := false
 var _main: Course
 var _stopped_for := 0.0
 var _lean_node: Node3D
-var _body: Node3D
-var _arm_l: Node3D
-var _arm_r: Node3D
-var _leg_l: Node3D
-var _leg_r: Node3D
-var _hair: Node3D
-var _t := 0.0
+var _model: RiderModel
+var _board: Node3D
 
 
-func setup(p_course: Course, toon_shader: Shader) -> void:
+## `props` may be null; its rider_model and board scenes are used when set.
+func setup(p_course: Course, props: PropSet = null) -> void:
 	_main = p_course
 	course = p_course
 	if _lean_node == null:
-		_build_model(toon_shader)
+		_build_model(props)
 	reset()
 
 
 func reset() -> void:
 	course = _main
 	coasting = false
+	has_arrived = false
 	top_speed_reached = 0.0
 	step_offs = 0
+	grass_time = 0.0
 	arrival_time = 0.0
 	_stopped_for = 0.0
 	s = 6.0
@@ -121,7 +122,6 @@ func reset() -> void:
 
 
 func step(delta: float) -> void:
-	_t += delta
 	if riding:
 		ride_time += delta
 		if mode == Mode.RIDE:
@@ -177,7 +177,8 @@ func _physics(delta: float) -> void:
 	var k_ahead := _curvature_ahead(6.0, 40.0)
 	if k_ahead > 0.002 and input_brake < 0.05 and not tucked:
 		var v_safe := sqrt(g * tan(max_lean * 0.9) / k_ahead)
-		var over := speed - v_safe * 1.1
+		# Narrower paths leave less room to run wide, so ease off more.
+		var over := speed - v_safe * lerpf(0.8, 1.1, clampf((hw - 1.3) / 2.3, 0.0, 1.0))
 		if over > 0.0:
 			brake = maxf(brake, clampf(over / 5.0, 0.0, 1.0) * 0.6 * assist)
 	if stop_at_end and s > end_zone:
@@ -186,6 +187,8 @@ func _physics(delta: float) -> void:
 	acc -= (brake_power + 0.8 * g * maxf(-grade, 0.0)) * brake
 	# The grass past the white line drags, more the further out.
 	on_grass = maxf(absf(lateral) - (hw - 0.25), 0.0)
+	if on_grass > 0.0:
+		grass_time += delta
 	if _rejoin > 0.0:
 		# Just hopped back on: roll back over the grass to the road without bogging down.
 		_rejoin = maxf(_rejoin - delta, 0.0) if on_grass > 0.0 else 0.0
@@ -193,20 +196,23 @@ func _physics(delta: float) -> void:
 	elif on_grass > 0.0 and speed > 0.0:
 		acc -= 1.2 + 3.2 * on_grass
 	speed += acc * delta
-	if speed > 0.3 and brake < 0.05 and on_grass <= 0.0 and not coasting:
+	if speed > 0.3 and brake < 0.05 and on_grass <= 0.0 and not has_arrived:
 		speed = maxf(speed, min_speed)
 	speed = clampf(speed, 0.0, minf(max_speed, top * 1.1))
 	top_speed_reached = maxf(top_speed_reached, speed)
 	# Leaning: a spring towards the target, so it eases in and out of every bend.
 	var k := course.curvature(s + speed * 0.3)
 	var need := atan(speed * speed * k / g)
-	var target := clampf(need * assist + input_lean * max_lean * 0.8, -max_lean, max_lean)
+	# On narrower paths the assist leans more fully into bends (less room to run wide).
+	var helped := lerpf(assist, maxf(assist, 0.97), clampf((3.6 - hw) / 2.3, 0.0, 1.0))
+	var target := clampf(need * helped + input_lean * max_lean * 0.8, -max_lean, max_lean)
 	var wl := lean_response
 	_lean_vel += (wl * wl * (target - lean) - 2.0 * wl * _lean_vel) * delta
 	lean = clampf(lean + _lean_vel * delta, -max_lean, max_lean)
 	var pull := g * tan(lean) - speed * speed * course.curvature(s)
 	if on_grass <= 0.0:
-		pull -= lateral * 0.25 * (1.0 - absf(input_lean)) # drift gently back towards the middle
+		# Drift gently back towards the middle (more firmly on narrow paths).
+		pull -= lateral * 0.25 * clampf(3.6 / hw, 1.0, 3.0) * (1.0 - absf(input_lean))
 	elif _rejoin > 0.0:
 		pull -= signf(lateral) * 2.5
 	_lat_speed += pull * delta
@@ -227,7 +233,7 @@ func _physics(delta: float) -> void:
 		speed = maxf(speed - 2.0 * delta, 0.0)
 	s += speed * delta
 	# Stopped out on the grass: step off and enjoy the view.
-	if on_grass > 0.5 and speed < 0.25 and s < end_zone and _rejoin <= 0.0 and not coasting:
+	if on_grass > 0.5 and speed < 0.25 and not has_arrived and _rejoin <= 0.0:
 		_edge_time += delta
 		if _edge_time > 0.5:
 			mode = Mode.OFF
@@ -238,20 +244,24 @@ func _physics(delta: float) -> void:
 			stepped_off.emit()
 	else:
 		_edge_time = 0.0
+	if not has_arrived and not coasting and s >= course.finish_s():
+		# Through the finish: the ride is done. Roll on down the last straight.
+		has_arrived = true
+		arrival_time = ride_time
+		arrived.emit()
 	if not coasting and coast != null and s >= course.length - 2.0:
-		# The ride is done: carry on along the seafront through the village.
+		# Carry on along the seafront through the village.
 		s = s - (course.length - coast_lead)
 		course = coast
 		coasting = true
-		arrival_time = ride_time
-		arrived.emit()
 		return
 	_stopped_for = _stopped_for + delta if speed < 0.3 else 0.0
 	if s >= course.length - 2.0 or (stop_at_end and s > end_zone and speed < 0.3) or (coasting and _stopped_for > 0.8):
 		s = minf(s, course.length - 2.0)
 		speed = 0.0
 		riding = false
-		if not coasting:
+		if not has_arrived:
+			has_arrived = true
 			arrival_time = ride_time
 			arrived.emit()
 		finished.emit()
@@ -276,7 +286,7 @@ func _place() -> void:
 	var f := course.frame(s)
 	var yaw_target := atan2(_lat_speed, maxf(speed, 1.5))
 	_yaw = lerpf(_yaw, yaw_target, 0.25)
-	var basis := f.basis * Basis(Vector3.UP, -_yaw)
+	var b := f.basis * Basis(Vector3.UP, -_yaw)
 	var origin := f.origin + f.basis.x * lateral + f.basis.y * 0.04
 	# Past the asphalt the board runs down the road's sloping edge onto the ground.
 	var out := absf(lateral) - (course.half_width + 0.35)
@@ -285,55 +295,34 @@ func _place() -> void:
 		if field != null:
 			y = maxf(y, field.height_at(origin.x, origin.z) + 0.02)
 		origin.y = minf(origin.y, y)
-	global_transform = Transform3D(basis, origin)
+	global_transform = Transform3D(b, origin)
 	if _lean_node == null:
 		return
 	_lean_node.rotation = Vector3(0.0, 0.0, -lean)
-	var sway := sin(_t * 1.7) * 0.06
+	if _board != null:
+		_board.set("speed", speed)
+		_board.set("lean", lean)
 	if mode == Mode.OFF:
-		_pose_off()
-		return
-	_body.rotation.y = 0.0
-	_body.position.x = 0.0
-	_body.position.z = 0.0
-	var tuck := 1.0 if tucked else 0.0
-	var crouch := 0.08 + input_brake * 0.12 + absf(lean) * 0.1 + tuck * 0.28
-	_body.position.y = 0.14 - crouch
-	_body.rotation.x = -0.12 - input_brake * 0.25 - tuck * 0.55
-	if tucked:
-		_arm_l.rotation = Vector3(0.9, 0.0, -0.25)
-		_arm_r.rotation = Vector3(0.9, 0.0, 0.25)
+		# Standing on the ground beside the board (it may be a little lower or higher),
+		# looking back up the road.
+		var side := signf(lateral) if lateral != 0.0 else 1.0
+		var ground := 0.0
+		if field != null:
+			var spot := global_transform * Vector3(side * 1.0, 0.0, 0.4)
+			ground = clampf(field.height_at(spot.x, spot.z) - global_position.y, -0.6, 0.4)
+		_model.position = Vector3(side * 1.0, ground, 0.4)
+		_model.rotation = Vector3(0.0, PI - side * 0.7, 0.0)
 	else:
-		_arm_l.rotation = Vector3(0.0, 0.0, -1.05 - lean * 0.6 + sway)
-		_arm_r.rotation = Vector3(0.0, 0.0, 1.05 - lean * 0.6 - sway)
-	# Pushing: the right foot swings back along the road and returns.
-	var kick := 0.0
-	if pushing:
-		var ph := fmod(_push_phase, 1.0)
-		kick = sin(ph * TAU) * 0.55 - 0.15
-	_leg_l.rotation = Vector3(0.0, 0.0, 0.0)
-	_leg_r.rotation = Vector3(-kick if pushing else 0.0, 0.0, 0.0)
-	_leg_r.position.x = 0.1 if not pushing else 0.14
-	_hair.rotation.x = -(0.25 + speed * 0.03 + sin(_t * 9.0) * 0.05)
-
-
-func _pose_off() -> void:
-	# Standing on the grass beside the board, looking back up the road; after a moment, sit.
-	var side := signf(lateral) if lateral != 0.0 else 1.0
-	var sit := smoothstep(2.2, 3.2, off_time)
-	# Stand on the ground beside the board (it may be a little lower or higher).
-	var ground := 0.0
-	if field != null:
-		var spot := global_transform * Vector3(side * 1.0, 0.0, 0.4)
-		ground = clampf(field.height_at(spot.x, spot.z) - global_position.y, -0.6, 0.4)
-	_body.position = Vector3(side * 1.0, ground - sit * 0.62, 0.4)
-	_body.rotation = Vector3(0.0, PI - side * 0.7, 0.0)
-	_leg_l.rotation = Vector3(sit * 1.45, 0.0, 0.0)
-	_leg_r.rotation = Vector3(sit * 1.35, 0.0, 0.0)
-	var rest := sin(_t * 0.8) * 0.03
-	_arm_l.rotation = Vector3(sit * 0.5, 0.0, -0.18 - sit * 0.35 + rest)
-	_arm_r.rotation = Vector3(sit * 0.5, 0.0, 0.18 + sit * 0.35 - rest)
-	_hair.rotation.x = -(0.1 + sin(_t * 1.3) * 0.04)
+		_model.position = Vector3(0.0, DECK_HEIGHT, 0.0)
+		_model.rotation = Vector3.ZERO
+	_model.lean = lean / max_lean
+	_model.speed = speed
+	_model.tuck = 1.0 if tucked else 0.0
+	_model.brake = input_brake
+	_model.push = 1.0 if pushing else 0.0
+	_model.push_phase = fmod(_push_phase, 1.0)
+	_model.off = mode == Mode.OFF
+	_model.off_time = off_time
 
 
 func world_position() -> Vector3:
@@ -342,109 +331,29 @@ func world_position() -> Vector3:
 
 ## Where the rider's head is (for the camera to look at, on or off the board).
 func body_position() -> Vector3:
-	if _body == null:
+	if _model == null:
 		return world_position()
-	return _body.global_position + Vector3(0, 1.1, 0)
+	return _model.global_position + Vector3(0, 1.24, 0)
 
 
 # --- Model -------------------------------------------------------------------------------
 
-func _material(shader: Shader, color: Color) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = shader
-	m.set_shader_parameter("albedo", color)
-	m.set_shader_parameter("darken_in_tunnel", 1.0)
-	m.set_shader_parameter("rim_strength", 0.35)
-	return m
+const DECK_HEIGHT := 0.13
 
 
-func _part(parent: Node3D, mesh: Mesh, color: Color, shader: Shader, pos: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = _material(shader, color)
-	mi.position = pos
-	mi.rotation = rot
-	parent.add_child(mi)
-	return mi
-
-
-func _capsule(r: float, h: float) -> CapsuleMesh:
-	var c := CapsuleMesh.new()
-	c.radius = r
-	c.height = h
-	c.radial_segments = 12
-	c.rings = 4
-	return c
-
-
-func _sphere(r: float) -> SphereMesh:
-	var m := SphereMesh.new()
-	m.radius = r
-	m.height = r * 2.0
-	m.radial_segments = 16
-	m.rings = 8
-	return m
-
-
-func _box(size: Vector3) -> BoxMesh:
-	var b := BoxMesh.new()
-	b.size = size
-	return b
-
-
-func _build_model(shader: Shader) -> void:
+func _build_model(props: PropSet) -> void:
 	_lean_node = Node3D.new()
+	_lean_node.name = "Lean"
 	add_child(_lean_node)
-	# Board: deck, trucks, wheels.
-	var deck := Color(0.92, 0.55, 0.2)
-	_part(_lean_node, _box(Vector3(0.24, 0.025, 0.98)), deck, shader, Vector3(0, 0.115, 0))
-	_part(_lean_node, _box(Vector3(0.22, 0.02, 0.14)), deck.darkened(0.2), shader, Vector3(0, 0.125, -0.5), Vector3(0.35, 0, 0))
-	var wheel := CylinderMesh.new()
-	wheel.top_radius = 0.036
-	wheel.bottom_radius = 0.036
-	wheel.height = 0.045
-	wheel.radial_segments = 10
-	for z: float in [-0.33, 0.33]:
-		_part(_lean_node, _box(Vector3(0.2, 0.03, 0.05)), Color(0.75, 0.76, 0.8), shader, Vector3(0, 0.08, z))
-		for x: float in [-0.12, 0.12]:
-			_part(_lean_node, wheel, Color(0.98, 0.9, 0.55), shader, Vector3(x, 0.036, z), Vector3(0, 0, PI * 0.5))
-	# Body: knees a little bent, arms out for balance.
-	_body = Node3D.new()
-	_lean_node.add_child(_body)
-	var skin := Color(1.0, 0.84, 0.72)
-	var top := Color(0.25, 0.62, 0.68)
-	var shorts := Color(0.96, 0.92, 0.8)
-	var shoe := Color(0.95, 0.95, 0.97)
-	for x: float in [-0.1, 0.1]:
-		# Each leg hangs from a hip pivot, so it can push and sit.
-		var hip := Node3D.new()
-		hip.position = Vector3(x, 0.9, 0.0)
-		_body.add_child(hip)
-		_part(hip, _box(Vector3(0.1, 0.08, 0.22)), shoe, shader, Vector3(0, 0.04 - 0.9, 0.02))
-		_part(hip, _capsule(0.055, 0.5), skin, shader, Vector3(0, 0.32 - 0.9, 0.03), Vector3(0.18, 0, 0))
-		_part(hip, _capsule(0.065, 0.42), shorts, shader, Vector3(0, 0.68 - 0.9, 0.0), Vector3(-0.25, 0, 0))
-		if x < 0.0:
-			_leg_l = hip
-		else:
-			_leg_r = hip
-	_part(_body, _capsule(0.17, 0.62), top, shader, Vector3(0, 1.08, 0.02), Vector3(-0.15, 0, 0))
-	_part(_body, _box(Vector3(0.28, 0.32, 0.14)), Color(0.95, 0.78, 0.3), shader, Vector3(0, 1.12, 0.2), Vector3(-0.15, 0, 0))
-	var head := Node3D.new()
-	head.position = Vector3(0, 1.5, -0.02)
-	_body.add_child(head)
-	_part(head, _sphere(0.115), skin, shader, Vector3.ZERO)
-	_part(head, _sphere(0.13), Color(0.98, 0.98, 1.0), shader, Vector3(0, 0.04, 0.01))
-	_hair = Node3D.new()
-	_hair.position = Vector3(0, -0.02, 0.1)
-	head.add_child(_hair)
-	_part(_hair, _box(Vector3(0.2, 0.22, 0.05)), Color(0.45, 0.28, 0.18), shader, Vector3(0, -0.1, 0.0))
-	for side: float in [-1.0, 1.0]:
-		var shoulder := Node3D.new()
-		shoulder.position = Vector3(0.17 * side, 1.3, 0.02)
-		_body.add_child(shoulder)
-		_part(shoulder, _capsule(0.05, 0.55), top, shader, Vector3(0, -0.25, 0))
-		_part(shoulder, _sphere(0.05), skin, shader, Vector3(0, -0.53, 0))
-		if side < 0.0:
-			_arm_l = shoulder
-		else:
-			_arm_r = shoulder
+	var board_scene: PackedScene = props.board if props != null and props.board != null else load("res://game/board.tscn")
+	_board = board_scene.instantiate()
+	_lean_node.add_child(_board)
+	var rider_scene: PackedScene = props.rider_model if props != null and props.rider_model != null else load("res://game/rider_model.tscn")
+	var m := rider_scene.instantiate()
+	if m is RiderModel:
+		_model = m
+	else:
+		# A plain scene without the script: wrap it, so its AnimationPlayer is still driven.
+		_model = RiderModel.new()
+		_model.add_child(m)
+	_lean_node.add_child(_model)

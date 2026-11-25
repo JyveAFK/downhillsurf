@@ -68,13 +68,13 @@ func chunks_z() -> int:
 
 
 func build(tree: SceneTree, progress: Callable) -> void:
-	var step := 2.0
-	var count := int(course.length / step)
+	var stride := 2.0
+	var count := int(course.length / stride)
 	_samples.resize(count)
 	_sample_s.resize(count)
 	_sample_r.resize(count)
 	for i in count:
-		var s := float(i) * step
+		var s := float(i) * stride
 		_samples[i] = course.position(s)
 		_sample_s[i] = s
 		_sample_r[i] = course.right(s)

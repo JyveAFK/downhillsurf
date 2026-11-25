@@ -1,0 +1,142 @@
+class_name OptionsMenu
+extends PanelContainer
+## The options card: volumes, controls, camera, speed blur, detail and fullscreen. Every
+## change is applied and saved at once (GameSettings, user://settings.cfg).
+
+signal closed
+
+var _bind_buttons := {}
+var _waiting := ""
+
+
+func _ready() -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.16, 0.3, 0.86)
+	sb.set_corner_radius_all(18)
+	sb.set_content_margin_all(26)
+	add_theme_stylebox_override("panel", sb)
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	grow_vertical = Control.GROW_DIRECTION_BOTH
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 12)
+	add_child(outer)
+	outer.add_child(Ui.title("Options", 36))
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 36)
+	outer.add_child(cols)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 10)
+	left.custom_minimum_size = Vector2(440, 0)
+	cols.add_child(left)
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 8)
+	right.custom_minimum_size = Vector2(440, 0)
+	cols.add_child(right)
+
+	left.add_child(Ui.text("Sound", 26))
+	for bus: String in ["Master", "Music", "Wind", "Surf"]:
+		var sl := HSlider.new()
+		sl.min_value = 0.0
+		sl.max_value = 1.0
+		sl.step = 0.01
+		sl.value = GameSettings.volume[bus]
+		sl.custom_minimum_size = Vector2(200, 28)
+		sl.value_changed.connect(func(v: float) -> void:
+			GameSettings.volume[bus] = v
+			_changed())
+		left.add_child(Ui.row("Master volume" if bus == "Master" else bus, sl))
+	left.add_child(Ui.text("View", 26))
+	left.add_child(Ui.row("Camera", Ui.options(GameSettings.CAMERA_NAMES, GameSettings.camera_style, func(i: int) -> void:
+		GameSettings.camera_style = i
+		_changed())))
+	left.add_child(Ui.row("Detail", Ui.options(GameSettings.DETAIL_NAMES, GameSettings.detail, func(i: int) -> void:
+		GameSettings.detail = i
+		_changed())))
+	var blur := CheckBox.new()
+	blur.text = "Speed blur"
+	blur.button_pressed = GameSettings.speed_blur
+	blur.toggled.connect(func(on: bool) -> void:
+		GameSettings.speed_blur = on
+		_changed())
+	left.add_child(blur)
+	if not OS.has_feature("web"):
+		var fs := CheckBox.new()
+		fs.text = "Fullscreen"
+		fs.button_pressed = GameSettings.fullscreen
+		fs.toggled.connect(func(on: bool) -> void:
+			GameSettings.fullscreen = on
+			_changed())
+		left.add_child(fs)
+	left.add_child(Ui.text("Detail changes the amount of trees and grass on the next ride.", 15))
+
+	right.add_child(Ui.text("Controls", 26))
+	right.add_child(Ui.text("Click one, then press the new key or pad button.", 15))
+	for a: String in GameSettings.ACTIONS:
+		var b := Button.new()
+		b.clip_text = true
+		b.custom_minimum_size = Vector2(220, 0)
+		b.pressed.connect(_start_rebind.bind(a, b))
+		_bind_buttons[a] = b
+		right.add_child(Ui.row(GameSettings.ACTIONS[a], b, 170.0))
+	right.add_child(Ui.button("Reset controls", func() -> void:
+		GameSettings.reset_controls()
+		_changed()))
+	_refresh_bindings()
+
+	var back := Ui.button("Back", func() -> void:
+		_cancel_rebind()
+		closed.emit(), 50.0)
+	outer.add_child(back)
+	visibility_changed.connect(func() -> void:
+		if visible:
+			back.grab_focus.call_deferred())
+
+
+func _changed() -> void:
+	GameSettings.apply()
+	GameSettings.save_settings()
+	_refresh_bindings()
+
+
+func _refresh_bindings() -> void:
+	for a: String in _bind_buttons:
+		(_bind_buttons[a] as Button).text = GameSettings.binding_text(a)
+
+
+func _start_rebind(action: String, b: Button) -> void:
+	_cancel_rebind()
+	_waiting = action
+	b.text = "Press a key or button…"
+
+
+func _cancel_rebind() -> void:
+	_waiting = ""
+	_refresh_bindings()
+
+
+func _input(event: InputEvent) -> void:
+	if _waiting == "" or not visible:
+		return
+	var e: InputEvent = null
+	if event is InputEventKey and event.pressed and not event.echo:
+		var k := event as InputEventKey
+		var ne := InputEventKey.new()
+		ne.physical_keycode = k.physical_keycode if k.physical_keycode != 0 else k.keycode
+		e = ne
+	elif event is InputEventJoypadButton and event.pressed:
+		var ne := InputEventJoypadButton.new()
+		ne.button_index = (event as InputEventJoypadButton).button_index
+		e = ne
+	elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.6:
+		var ne := InputEventJoypadMotion.new()
+		ne.axis = (event as InputEventJoypadMotion).axis
+		ne.axis_value = signf(event.axis_value)
+		e = ne
+	if e == null:
+		return
+	get_viewport().set_input_as_handled()
+	GameSettings.rebind(_waiting, e)
+	_waiting = ""
+	_changed()

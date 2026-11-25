@@ -9,7 +9,8 @@ uniform float sun_amount : hint_range(0.0, 1.0) = 1.0; // 0 = lit by the sky onl
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
-	float shadow = smoothstep(0.15, 0.6, ATTENUATION);
+	// The sun's shadow edge is sharpened; lamps fade softly with distance.
+	float shadow = LIGHT_IS_DIRECTIONAL ? smoothstep(0.15, 0.6, ATTENUATION) : ATTENUATION;
 	float band = smoothstep(-0.05, -0.05 + toon_edge, ndl) * toon_mid
 		+ smoothstep(0.12, 0.12 + toon_edge, ndl) * (1.0 - toon_mid);
 	DIFFUSE_LIGHT += LIGHT_COLOR * band * shadow * sun_amount / PI;

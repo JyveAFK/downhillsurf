@@ -10,9 +10,9 @@ var material: ShaderMaterial
 
 
 ## `base`: extra height for the cloud layer (raised for taller mountains).
-func build(seed: int, centre: Vector3, forward_dir: Vector3, base := 0.0) -> void:
+func build(p_seed: int, centre: Vector3, forward_dir: Vector3, base := 0.0) -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(seed * 31337 + 1)
+	rng.seed = hash(p_seed * 31337 + 1)
 	var shapes: Array[ArrayMesh] = []
 	for i in 6:
 		shapes.append(_cloud_mesh(rng, i % 3 == 0))

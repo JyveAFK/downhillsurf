@@ -1,10 +1,12 @@
 class_name Hud
 extends CanvasLayer
-## Menu, loading bar, finish card, debug readout, speed blur and touch controls.
+## Pause menu, options, loading bar, finish card, debug readout, speed blur and touch
+## controls.
 
-signal ride_requested(seed: int)
+signal resume_requested
+signal restart_requested
 signal new_seed_requested
-signal mountain_selected(index: int)
+signal title_requested
 
 var blur: ColorRect
 var touch_lean := 0.0
@@ -13,8 +15,9 @@ var touch_push := 0.0
 var debug_visible := false
 
 var _menu: PanelContainer
-var _seed_box: SpinBox
-var _mountain: OptionButton
+var _menu_info: Label
+var _resume: Button
+var _options: OptionsMenu
 var _loading: VBoxContainer
 var _loading_label: Label
 var _bar: ProgressBar
@@ -64,36 +67,28 @@ func _ready() -> void:
 
 	_menu = _card(root)
 	var mv := _menu.get_child(0) as VBoxContainer
-	mv.add_child(_title("Downhill Surf"))
-	mv.add_child(_text("A slow, dreamy longboard ride down to the sea."))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	row.add_child(_text("Seed"))
-	_seed_box = SpinBox.new()
-	_seed_box.min_value = 0
-	_seed_box.max_value = 999999
-	_seed_box.custom_minimum_size = Vector2(160, 0)
-	row.add_child(_seed_box)
-	var dice := Button.new()
-	dice.text = "Random"
-	dice.pressed.connect(func(): _seed_box.value = randi() % 100000)
-	row.add_child(dice)
-	mv.add_child(row)
-	var mrow := HBoxContainer.new()
-	mrow.add_theme_constant_override("separation", 12)
-	mrow.add_child(_text("Mountain"))
-	_mountain = OptionButton.new()
-	for name in ["Towering: big peak beside the road", "Long: 3x higher, longer road", "Steep: 3x higher, same road length"]:
-		_mountain.add_item(name)
-	_mountain.item_selected.connect(func(i: int) -> void: mountain_selected.emit(i))
-	mrow.add_child(_mountain)
-	mv.add_child(mrow)
-	var go := Button.new()
-	go.text = "Ride"
-	go.custom_minimum_size = Vector2(0, 56)
-	go.pressed.connect(func(): ride_requested.emit(int(_seed_box.value)))
-	mv.add_child(go)
+	mv.add_child(_title("Paused"))
+	_menu_info = _text("", 18)
+	_menu_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mv.add_child(_menu_info)
+	_resume = Ui.button("Resume", func() -> void: resume_requested.emit(), 54.0)
+	mv.add_child(_resume)
+	mv.add_child(Ui.button("Restart this ride", func() -> void: restart_requested.emit(), 46.0))
+	mv.add_child(Ui.button("New seed", func() -> void: new_seed_requested.emit(), 46.0))
+	mv.add_child(Ui.button("Options", func() -> void:
+		_menu.visible = false
+		_options.visible = true, 46.0))
+	mv.add_child(Ui.button("Title screen", func() -> void: title_requested.emit(), 46.0))
 	mv.add_child(_text("Lean: A / D or Left / Right    Brake: S, Down or Space\nW or Up: push off when slow, tuck when rolling\nRun out onto the grass to stop and step off; W hops back on\nPhone: touch left / right to lean, middle low to brake, middle high to push\nC camera · R restart · N new seed · M mute · B blur · F3 info · Esc menu", 16))
+	_menu.visible = false
+	_menu.custom_minimum_size = Vector2(560, 0)
+	_options = OptionsMenu.new()
+	_options.visible = false
+	root.add_child(_options)
+	_options.closed.connect(func() -> void:
+		_options.visible = false
+		_menu.visible = true
+		_resume.grab_focus())
 
 	_loading = VBoxContainer.new()
 	_loading.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -116,14 +111,9 @@ func _ready() -> void:
 	_finish.mouse_filter = Control.MOUSE_FILTER_STOP
 	_finish_label = _text("")
 	fv.add_child(_finish_label)
-	var again := Button.new()
-	again.text = "Ride again"
-	again.pressed.connect(func(): ride_requested.emit(int(_seed_box.value)))
-	fv.add_child(again)
-	var other := Button.new()
-	other.text = "New seed"
-	other.pressed.connect(func(): new_seed_requested.emit())
-	fv.add_child(other)
+	fv.add_child(Ui.button("Ride again", func() -> void: restart_requested.emit()))
+	fv.add_child(Ui.button("New seed", func() -> void: new_seed_requested.emit()))
+	fv.add_child(Ui.button("Title screen", func() -> void: title_requested.emit()))
 	_finish.visible = false
 	# Off to the right, so the seafront stays in view as you coast along.
 	_finish.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
@@ -200,28 +190,42 @@ func _text(t: String, size := 22) -> Label:
 	return l
 
 
-func show_menu(seed: int, mountain := 0) -> void:
-	_seed_box.value = seed
-	_mountain.selected = mountain
+## The pause menu; `info` is a line about this ride (seed, mountain, music...).
+func show_menu(info: String) -> void:
+	_menu_info.text = info
 	_menu.visible = true
+	_options.visible = false
 	_finish.visible = false
+	_resume.grab_focus.call_deferred()
 
 
 func hide_cards() -> void:
 	_menu.visible = false
+	_options.visible = false
 	_finish.visible = false
 
 
+func is_paused() -> bool:
+	return _menu.visible or _options.visible
+
+
+## Esc in the options: back to the pause menu.
+func back() -> bool:
+	if _options.visible:
+		_options.closed.emit()
+		return true
+	return false
+
+
 func is_menu_open() -> bool:
-	return _menu.visible or _finish.visible
+	return _menu.visible or _finish.visible or _options.visible
 
 
 ## Fades in the ride's stats while the rider coasts on along the seafront.
 func show_finish(stats: Dictionary) -> void:
 	var seconds: float = stats.seconds
-	_seed_box.value = stats.seed
 	_finish_label.text = "Ride time   %d:%02d\nTop speed   %d km/h\nDistance    %.1f km, down from %d m\nStepped off  %d time%s\n%s mountain · seed %d" % [
-		int(seconds) / 60, int(seconds) % 60, int(stats.top_kmh), stats.km, int(stats.drop),
+		int(seconds / 60.0), int(seconds) % 60, int(stats.top_kmh), stats.km, int(stats.drop),
 		stats.step_offs, "" if stats.step_offs == 1 else "s", stats.mountain, stats.seed]
 	_finish.visible = true
 	_finish.modulate.a = 0.0

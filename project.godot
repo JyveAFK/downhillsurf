@@ -5,8 +5,15 @@ config_version=5
 
 config/name="Downhill Surf"
 config/description="A dreamy, seeded downhill longboard ride to a seaside town."
-run/main_scene="res://game/main.tscn"
+run/main_scene="res://game/title.tscn"
 config/features=PackedStringArray("4.5", "Forward Plus")
+boot_splash/image="res://LuvDGodot.png"
+boot_splash/bg_color=Color(0, 0, 0, 1)
+boot_splash/fullsize=false
+
+[autoload]
+
+GameSettings="*res://game/game_settings.gd"
 
 [display]
 
@@ -64,6 +71,10 @@ textures/canvas_textures/default_texture_filter=1
 [shader_globals]
 
 tunnel_dark={
+"type": "float",
+"value": 0.0
+}
+night_lights={
 "type": "float",
 "value": 0.0
 }

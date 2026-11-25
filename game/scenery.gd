@@ -1,6 +1,7 @@
 class_name Scenery
 extends Node3D
-## Places the trees, bushes, grass, flowers, rocks and cottages, all from the seed.
+## Places the trees, bushes, grass, flowers, rocks, cottages and the PropSet's special
+## scenes, all from the seed.
 ## Everything stands upright on the ground. Repeated things are drawn with MultiMeshes,
 ## grouped in 512 m tiles so the far ones can be culled.
 
@@ -15,6 +16,8 @@ var foliage_material: ShaderMaterial
 var grass_material: ShaderMaterial
 var toon_material: ShaderMaterial
 var rock_material: ShaderMaterial
+## Multiplies the tree and grass amounts (the Detail option).
+var detail := 1.0
 
 var _rng := RandomNumberGenerator.new()
 var _buckets := {} # [kind, variant, tile] -> Array of [Transform3D, tint]
@@ -31,9 +34,10 @@ func build(p_course: Course, p_field: WorldField, p_land: Land, p_road: Road, p_
 	land = p_land
 	road = p_road
 	props = p_props if p_props != null else PropSet.new()
-	_rng.seed = hash(course.seed * 104729 + 7)
+	_rng.seed = hash(course.run_seed * 104729 + 7)
 	_load_meshes()
 	_place_cottages()
+	_place_specials()
 	_place_trees()
 	_place_bushes()
 	_place_roadside()
@@ -59,24 +63,24 @@ func _load_meshes() -> void:
 					meshes.append(Placeholders.conifer())
 				"broadleaf":
 					for i in 3:
-						meshes.append(Placeholders.broadleaf(course.seed * 3 + i))
+						meshes.append(Placeholders.broadleaf(course.run_seed * 3 + i))
 				"bush":
 					for i in 3:
-						meshes.append(Placeholders.bush(course.seed * 5 + i))
+						meshes.append(Placeholders.bush(course.run_seed * 5 + i))
 				"grass":
 					meshes.append(Placeholders.grass_tuft())
 				"flower":
 					meshes.append(Placeholders.flower_tuft())
 				"rock":
 					for i in 5:
-						meshes.append(Placeholders.rock(course.seed * 7 + i))
+						meshes.append(Placeholders.rock(course.run_seed * 7 + i))
 				"cottage":
 					for i in 8:
-						meshes.append(Placeholders.cottage(course.seed * 11 + i))
+						meshes.append(Placeholders.cottage(course.run_seed * 11 + i))
 		_meshes[kind] = meshes
 
 
-func _add(kind: String, pos: Vector3, yaw: float, scale: Vector3, tint: float = 0.5, variant: int = -1) -> void:
+func _add(kind: String, pos: Vector3, yaw: float, scl: Vector3, tint: float = 0.5, variant: int = -1) -> void:
 	var list: Array = _meshes[kind]
 	if variant < 0:
 		variant = _rng.randi() % list.size()
@@ -84,8 +88,8 @@ func _add(kind: String, pos: Vector3, yaw: float, scale: Vector3, tint: float = 
 	var key := [kind, variant, tile]
 	if not _buckets.has(key):
 		_buckets[key] = []
-	var basis := Basis(Vector3.UP, yaw).scaled(scale)
-	_buckets[key].append([Transform3D(basis, pos), tint])
+	var b := Basis(Vector3.UP, yaw).scaled(scl)
+	_buckets[key].append([Transform3D(b, pos), tint])
 
 
 func _ground(x: float, z: float) -> float:
@@ -93,7 +97,7 @@ func _ground(x: float, z: float) -> float:
 
 
 func _place_trees() -> void:
-	var spacing := 9.0 / sqrt(maxf(props.tree_density, 0.05))
+	var spacing := 9.0 / sqrt(maxf(props.tree_density * detail, 0.05))
 	var size := field.size()
 	var hw := course.half_width
 	var nx := int(size.x / spacing)
@@ -140,7 +144,7 @@ func _blocked(x: float, z: float) -> bool:
 
 
 func _place_bushes() -> void:
-	var step := 5.0
+	var stride := 5.0
 	var hw := course.half_width
 	var s := 0.0
 	while s < course.length:
@@ -158,19 +162,19 @@ func _place_bushes() -> void:
 				continue
 			var k := _rng.randf_range(1.0, 2.6)
 			_add("bush", Vector3(p.x, y - 0.15, p.z), _rng.randf() * TAU, Vector3(k, k * _rng.randf_range(0.7, 1.0), k), _rng.randf())
-		s += step
+		s += stride
 
 
 func _place_roadside() -> void:
 	var hw := course.half_width
-	var step := 0.9 / sqrt(maxf(props.grass_density, 0.05))
+	var stride := 0.9 / sqrt(maxf(props.grass_density * detail, 0.05))
 	var s := 0.0
 	while s < course.length:
 		if course.tunnel_ramp(s, Road.PORTAL_OUT + 2.0) <= 0.0:
 			for side: float in [-1.0, 1.0]:
 				for k in 2:
 					var off := hw + 0.5 + pow(_rng.randf(), 1.6) * 14.0
-					var p := course.position(s + _rng.randf() * step) + course.right(s) * side * off
+					var p := course.position(s + _rng.randf() * stride) + course.right(s) * side * off
 					var y := _ground(p.x, p.z)
 					if y < 1.5:
 						continue
@@ -179,7 +183,7 @@ func _place_roadside() -> void:
 						_add("flower", Vector3(p.x, y, p.z), _rng.randf() * TAU, Vector3.ONE * _rng.randf_range(0.7, 1.1), _rng.randf())
 					else:
 						_add("grass", Vector3(p.x, y - 0.05, p.z), _rng.randf() * TAU, Vector3(g, g * _rng.randf_range(0.8, 1.4), g), _rng.randf())
-		s += step
+		s += stride
 
 
 func _place_rocks() -> void:
@@ -226,7 +230,15 @@ func _place_rocks() -> void:
 
 func _place_cottages() -> void:
 	var hw := course.half_width
-	var count := (_meshes["cottage"] as Array).size()
+	# Your cottages: meshes and scenes, picked from at random. None: the placeholders.
+	var scenes: Array[PackedScene] = []
+	for sc in props.cottage_scenes:
+		if sc != null:
+			scenes.append(sc)
+	var mesh_count := (_meshes["cottage"] as Array).size()
+	if scenes.size() > 0 and not _custom["cottage"]:
+		mesh_count = 0
+	var count := mesh_count + scenes.size()
 	# Two little hamlets plus cottages dotted along the way.
 	var spots := []
 	var plinths := SurfaceTool.new()
@@ -270,11 +282,20 @@ func _place_cottages() -> void:
 			# Face the road: local +z points back towards it.
 			var to_road := -course.right(cs) * side
 			var yaw := atan2(to_road.x, to_road.z) + _rng.randf_range(-0.25, 0.25)
-			var mi := MeshInstance3D.new()
 			var variant := _rng.randi() % count
-			mi.mesh = _meshes["cottage"][variant]
-			if not _custom["cottage"]:
-				mi.material_override = toon_material
+			var mi: Node3D
+			if variant < mesh_count:
+				var m := MeshInstance3D.new()
+				m.mesh = _meshes["cottage"][variant]
+				if not _custom["cottage"]:
+					m.material_override = toon_material
+				mi = m
+			else:
+				var inst := scenes[variant - mesh_count].instantiate()
+				if not inst is Node3D:
+					inst.free()
+					continue
+				mi = inst
 			var floor_y: float = ys.min()
 			if ys.max() - ys.min() > 1.2:
 				floor_y = ys.max() - 0.4
@@ -293,6 +314,48 @@ func _place_cottages() -> void:
 
 func cottage_count() -> int:
 	return _cottages.size()
+
+
+func cottage_positions() -> Array[Vector2]:
+	return _cottages
+
+
+## The PropSet's special scenes: a few dozen dotted beside the road, from the seed.
+func _place_specials() -> void:
+	var scenes: Array[PackedScene] = []
+	for sc in props.special_scenes:
+		if sc != null:
+			scenes.append(sc)
+	if scenes.is_empty() or props.special_count <= 0:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(course.run_seed * 4241 + 17)
+	var hw := course.half_width
+	var placed := 0
+	var tries := 0
+	while placed < props.special_count and tries < props.special_count * 20:
+		tries += 1
+		var s := rng.randf_range(80.0, course.finish_s() - 20.0)
+		if course.tunnel_ramp(s, 30.0) > 0.0:
+			continue
+		var side := -1.0 if rng.randf() < 0.5 else 1.0
+		var off := hw + rng.randf_range(4.0, 26.0)
+		var p := course.position(s) + course.right(s) * side * off
+		if field.road_distance(p.x, p.z) < hw + 3.0 or _blocked(p.x, p.z):
+			continue
+		var y := _ground(p.x, p.z)
+		if y < 2.0 or absf(y - course.position(s).y) > 12.0:
+			continue
+		var inst := scenes[rng.randi() % scenes.size()].instantiate()
+		if not inst is Node3D:
+			inst.free()
+			continue
+		var to_road := -course.right(s) * side
+		(inst as Node3D).transform = Transform3D(Basis(Vector3.UP, atan2(to_road.x, to_road.z) + rng.randf_range(-0.6, 0.6)), Vector3(p.x, y, p.z))
+		add_child(inst)
+		_clear.append(Vector3(p.x, p.z, 4.0))
+		placed += 1
+	print("[Scenery] special scenes: ", placed)
 
 
 func _flush() -> void:

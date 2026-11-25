@@ -80,13 +80,13 @@ func _build_job(i: int) -> void:
 	_mutex.unlock()
 
 
-func _near_chunk(cx: int, cz: int, step: int) -> Array:
+func _near_chunk(cx: int, cz: int, stride: int) -> Array:
 	var per := int(WorldField.CHUNK / WorldField.RES)
-	var g := per / step
+	var g := floori(float(per) / float(stride))
 	var jx0 := cx * per
 	var jz0 := cz * per
 	var f := _field
-	var res := WorldField.RES * float(step)
+	var res := WorldField.RES * float(stride)
 	var hw := _course.half_width
 	var heights := PackedFloat32Array()
 	var colors := PackedColorArray()
@@ -98,18 +98,18 @@ func _near_chunk(cx: int, cz: int, step: int) -> Array:
 	normals.resize(heights.size())
 	for j in g + 1:
 		for i in g + 1:
-			var jx := jx0 + i * step
-			var jz := jz0 + j * step
+			var jx := jx0 + i * stride
+			var jz := jz0 + j * stride
 			var k := f.index(jx, jz)
 			var v := j * (g + 1) + i
 			heights[v] = f.height[k]
 			var x := f.origin.x + float(jx) * WorldField.RES
 			var z := f.origin.y + float(jz) * WorldField.RES
 			# Normal from the 4 m grid (clamped at its edges).
-			var l := f.height[f.index(maxi(jx - step, 0), jz)]
-			var r := f.height[f.index(mini(jx + step, f.nx - 1), jz)]
-			var u := f.height[f.index(jx, maxi(jz - step, 0))]
-			var d := f.height[f.index(jx, mini(jz + step, f.nz - 1))]
+			var l := f.height[f.index(maxi(jx - stride, 0), jz)]
+			var r := f.height[f.index(mini(jx + stride, f.nx - 1), jz)]
+			var u := f.height[f.index(jx, maxi(jz - stride, 0))]
+			var d := f.height[f.index(jx, mini(jz + stride, f.nz - 1))]
 			normals[v] = Vector3(l - r, 2.0 * res, u - d).normalized()
 			var rd := f.road_d[k]
 			var cut := clampf((f.height[k] - f.natural[k]) * -0.08, 0.0, 1.0) # dug into the hill

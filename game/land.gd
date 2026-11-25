@@ -40,7 +40,7 @@ var _end_x := 0.0
 func _init(p_course: Course) -> void:
 	course = p_course
 	settings = NoiseTerrainSettings.new()
-	settings.seed = course.seed
+	settings.seed = course.run_seed
 	# Hills only: the base height and lakes are switched off (the slope comes from the road).
 	settings.height_curve = NoiseTerrainSettings._curve([[0.0, 0.0], [1.0, 0.0]], -1.0, 1.0)
 	settings.roughness_curve = NoiseTerrainSettings._curve([[0.0, 0.35], [0.5, 0.6], [1.0, 1.0]], 0.0, 1.0)
@@ -53,12 +53,12 @@ func _init(p_course: Course) -> void:
 	settings.dune_height = 0.0
 	settings.lake_max_altitude = -100000.0
 	settings.prepare() # No overrides, so this finishes at once.
-	_tilt.seed = course.seed * 13 + 5
+	_tilt.seed = course.run_seed * 13 + 5
 	_tilt.frequency = 1.0 / 1100.0
 	_tilt.fractal_octaves = 2
-	_coast.seed = course.seed * 17 + 3
+	_coast.seed = course.run_seed * 17 + 3
 	_coast.frequency = 1.0 / 900.0
-	_forest.seed = course.seed * 19 + 11
+	_forest.seed = course.run_seed * 19 + 11
 	_forest.frequency = 1.0 / 260.0
 	_forest.fractal_octaves = 3
 	_end_z = course.end_z()
