@@ -11,6 +11,10 @@ extends Camera3D
 ## the same distance at any speed (the smoothing only softens the bumps and turns).
 ## When the rider steps off onto the grass, the camera orbits them, starting with a view back
 ## up the road (look around with A / D or the arrows, a mouse drag, or a touch drag).
+##
+## Past the finish the camera comes in close and slowly circles the rider's head, so the
+## seaside, the town and the mountains behind all swing past. A drag (or A / D) turns it and
+## pulls it up and back for a wider view; let go and it settles back into the slow circle.
 
 enum Style { CLOSE, WIDE, VERY_CLOSE }
 
@@ -25,6 +29,13 @@ enum Style { CLOSE, WIDE, VERY_CLOSE }
 @export var very_close_distance := 3.0
 @export var very_close_height := 1.2
 @export var very_close_fov := 68.0
+@export_group("Ending")
+## Seconds for one slow circle round the rider at the end.
+@export var end_orbit_seconds := 60.0
+## How far from the rider's head the end orbit sits (close: the rider fills about a third
+## of the screen).
+@export var end_distance := 4.5
+@export var end_fov := 58.0
 
 var rider: Rider
 var field: WorldField
@@ -35,6 +46,11 @@ var _look := Vector3.ZERO
 var _last_want := Vector3.ZERO
 var _last_look := Vector3.ZERO
 var _ready_once := false
+var _end_on := false
+var _end_yaw := 0.0
+var _end_pitch := 0.0
+var _end_hold := 0.0
+var _end_pivot := Vector3.ZERO
 var _resync := false
 var _roll := 0.0
 var _roll_vel := 0.0
@@ -45,6 +61,10 @@ var _tight_side := 0.0
 func follow(delta: float) -> void:
 	if rider == null or rider.course == null:
 		return
+	if rider.has_arrived:
+		_ending(delta)
+		return
+	_end_on = false
 	if rider.mode == Rider.Mode.OFF:
 		_orbit(delta)
 		return
@@ -132,7 +152,53 @@ func _orbit(delta: float) -> void:
 	fov = lerpf(fov, base_fov + 4.0, 1.0 - exp(-delta * 2.0))
 
 
+## Turn the end orbit by a drag (radians across, radians up). Dragging up rises for a
+## wider view.
+func end_drag(amount: Vector2) -> void:
+	_end_yaw += amount.x
+	_end_pitch = clampf(_end_pitch - amount.y, -0.15, 1.1)
+	_end_hold = 0.8
+
+
+func _ending(delta: float) -> void:
+	var pivot := rider.body_position() + Vector3(0, 0.15, 0)
+	var fwd := rider.course.forward(rider.s)
+	if not _end_on:
+		# Pick up from where the chase camera is, so the switch is seamless.
+		_end_on = true
+		var off := global_position - pivot
+		_end_yaw = atan2(off.x, off.z) - atan2(-fwd.x, -fwd.z)
+		_end_pitch = 0.15
+		_end_hold = 1.5
+		_end_pivot = pivot
+		_resync = true
+	# Move with the rider first, then ease.
+	global_position += pivot - _end_pivot
+	_end_pivot = pivot
+	if _end_hold > 0.0:
+		_end_hold -= delta
+	else:
+		_end_yaw += TAU / end_orbit_seconds * delta
+		_end_pitch = lerpf(_end_pitch, 0.12, 1.0 - exp(-delta * 0.8))
+	var dist := end_distance + 9.0 * maxf(_end_pitch - 0.12, 0.0)
+	var back := (-fwd).rotated(Vector3.UP, _end_yaw)
+	var want := pivot + back * dist * cos(_end_pitch) + Vector3(0, dist * sin(_end_pitch) + 0.1, 0)
+	var floor_y := rider.world_position().y + 0.5
+	if field != null:
+		floor_y = maxf(floor_y, field.height_at(want.x, want.z) + 0.5)
+	want.y = maxf(want.y, floor_y)
+	global_position = global_position.lerp(want, 1.0 - exp(-delta * 2.5))
+	# Look a little past the head, so the rider sits low in the frame with the view above.
+	var look := pivot + Vector3(0, 0.35, 0)
+	_look = _look.lerp(look, 1.0 - exp(-delta * 4.0))
+	look_at(_look, Vector3.UP)
+	_roll = lerpf(_roll, 0.0, 1.0 - exp(-delta * 3.0))
+	_roll_vel = 0.0
+	fov = lerpf(fov, end_fov + 10.0 * maxf(_end_pitch - 0.12, 0.0), 1.0 - exp(-delta * 1.5))
+
+
 func snap() -> void:
+	_end_on = false
 	_ready_once = false
 	_roll = 0.0
 	_roll_vel = 0.0

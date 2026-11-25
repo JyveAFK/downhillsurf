@@ -23,6 +23,10 @@ var _loading_label: Label
 var _bar: ProgressBar
 var _finish: PanelContainer
 var _finish_label: Label
+var _finish_tween: Tween
+var _finish_was := false
+## Seconds the finish card stays big before it shrinks into the corner.
+var finish_card_seconds := 7.0
 var _corner: Label
 var _debug: Label
 var _touch_hint: Control
@@ -193,6 +197,7 @@ func _text(t: String, size := 22) -> Label:
 ## The pause menu; `info` is a line about this ride (seed, mountain, music...).
 func show_menu(info: String) -> void:
 	_menu_info.text = info
+	_finish_was = _finish.visible or _finish_was
 	_menu.visible = true
 	_options.visible = false
 	_finish.visible = false
@@ -203,6 +208,16 @@ func hide_cards() -> void:
 	_menu.visible = false
 	_options.visible = false
 	_finish.visible = false
+	_finish_was = false
+	if _finish_tween != null:
+		_finish_tween.kill()
+
+
+## Close the pause menu, bringing back the finish card if it was up.
+func close_menu() -> void:
+	_menu.visible = false
+	_options.visible = false
+	_finish.visible = _finish_was
 
 
 func is_paused() -> bool:
@@ -229,7 +244,24 @@ func show_finish(stats: Dictionary) -> void:
 		stats.step_offs, "" if stats.step_offs == 1 else "s", stats.mountain, stats.seed]
 	_finish.visible = true
 	_finish.modulate.a = 0.0
-	create_tween().tween_property(_finish, "modulate:a", 1.0, 2.5).set_delay(0.6)
+	_finish.scale = Vector2.ONE
+	_finish.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	_finish.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_finish.position.x -= 48.0
+	if _finish_tween != null:
+		_finish_tween.kill()
+	_finish_tween = create_tween()
+	_finish_tween.tween_property(_finish, "modulate:a", 1.0, 2.5).set_delay(0.6)
+	# After a while, tuck it small into the top right corner, out of the view.
+	_finish_tween.tween_callback(_tuck_finish).set_delay(finish_card_seconds)
+
+
+func _tuck_finish() -> void:
+	_finish.pivot_offset = Vector2(_finish.size.x, 0.0)
+	var right := get_viewport().get_visible_rect().size.x - 24.0
+	_finish_tween = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_finish_tween.tween_property(_finish, "scale", Vector2.ONE * 0.55, 1.6)
+	_finish_tween.tween_property(_finish, "position", Vector2(right - _finish.size.x, 24.0), 1.6)
 
 
 func set_loading(label: String, done: int, total: int) -> void:

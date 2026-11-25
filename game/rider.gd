@@ -12,9 +12,12 @@ extends Node3D
 ## to a stop out there and the rider steps off onto the grass to enjoy the view; W hops back
 ## on and pushes off. W also pushes when slow, and tucks (less drag) when moving.
 ##
-## Through the finish at the start of the last straight the ride is done (`arrived`); at the
-## end of the road the rider switches onto the seafront road (`coast`) and coasts along it
-## through the village until they roll to a stop (`finished`).
+## Through the finish at the start of the last straight the ride is done (`arrived`). From
+## there the rider keeps to the middle of the path by themselves: W still pushes and S still
+## brakes, but there is no tuck and no steering. At the end of the main road they switch onto
+## the seafront road (`coast`) and roll on through the village. When they come to a stop, or
+## the road runs out, they step off to enjoy the view (`finished`, then `celebrate` on the
+## model); W hops back on while there is road left.
 
 signal arrived
 signal finished
@@ -52,6 +55,8 @@ var coast_lead := 0.0
 var coasting := false
 ## True once past the finish (the start of the last straight).
 var has_arrived := false
+## True once the rider has rolled to a stop after the finish (and stepped off).
+var ended := false
 var field: WorldField
 var top_speed_reached := 0.0 ## m/s, this ride
 var step_offs := 0
@@ -100,6 +105,7 @@ func reset() -> void:
 	course = _main
 	coasting = false
 	has_arrived = false
+	ended = false
 	top_speed_reached = 0.0
 	step_offs = 0
 	grass_time = 0.0
@@ -148,7 +154,7 @@ func _physics(delta: float) -> void:
 	var hw := course.half_width
 	# W: push when slow, tuck when rolling (with a little overlap so it doesn't flicker).
 	var w := input_push > 0.1
-	if w:
+	if w and not has_arrived: # no tucking after the finish
 		if tucked:
 			tucked = speed > push_speed - 0.8
 		else:
@@ -205,14 +211,19 @@ func _physics(delta: float) -> void:
 	var need := atan(speed * speed * k / g)
 	# On narrower paths the assist leans more fully into bends (less room to run wide).
 	var helped := lerpf(assist, maxf(assist, 0.97), clampf((3.6 - hw) / 2.3, 0.0, 1.0))
-	var target := clampf(need * helped + input_lean * max_lean * 0.8, -max_lean, max_lean)
+	var steer := 0.0 if has_arrived else input_lean # after the finish the path steers
+	if has_arrived:
+		helped = 1.0
+	var target := clampf(need * helped + steer * max_lean * 0.8, -max_lean, max_lean)
 	var wl := lean_response
 	_lean_vel += (wl * wl * (target - lean) - 2.0 * wl * _lean_vel) * delta
 	lean = clampf(lean + _lean_vel * delta, -max_lean, max_lean)
 	var pull := g * tan(lean) - speed * speed * course.curvature(s)
 	if on_grass <= 0.0:
 		# Drift gently back towards the middle (more firmly on narrow paths).
-		pull -= lateral * 0.25 * clampf(3.6 / hw, 1.0, 3.0) * (1.0 - absf(input_lean))
+		pull -= lateral * 0.25 * clampf(3.6 / hw, 1.0, 3.0) * (1.0 - absf(steer))
+		if has_arrived:
+			pull -= lateral * 1.2 + _lat_speed * 0.8 # settle onto the middle of the path
 	elif _rejoin > 0.0:
 		pull -= signf(lateral) * 2.5
 	_lat_speed += pull * delta
@@ -256,21 +267,29 @@ func _physics(delta: float) -> void:
 		coasting = true
 		return
 	_stopped_for = _stopped_for + delta if speed < 0.3 else 0.0
-	if s >= course.length - 2.0 or (stop_at_end and s > end_zone and speed < 0.3) or (coasting and _stopped_for > 0.8):
+	if s >= course.length - 2.0 or (stop_at_end and s > end_zone and speed < 0.3) or (has_arrived and _stopped_for > 0.8):
+		# Rolled to a stop (or out of road): step off and enjoy the view.
 		s = minf(s, course.length - 2.0)
 		speed = 0.0
-		riding = false
+		_lat_speed = 0.0
 		if not has_arrived:
 			has_arrived = true
 			arrival_time = ride_time
 			arrived.emit()
-		finished.emit()
+		mode = Mode.OFF
+		off_time = 0.0
+		_stopped_for = 0.0
+		if not ended:
+			ended = true
+			finished.emit()
 
 
 func _off(delta: float) -> void:
 	off_time += delta
 	lean = lerpf(lean, 0.0, 1.0 - exp(-delta * 4.0))
-	if input_push > 0.1 and off_time > 0.4:
+	# At the end, W rolls on again while there is road left.
+	var road_left := course.length - 2.0 - s > 15.0 and (coasting or coast != null)
+	if input_push > 0.1 and off_time > (1.5 if has_arrived else 0.4) and (road_left or not has_arrived):
 		# Hop back on and push off, back towards the road.
 		mode = Mode.RIDE
 		speed = maxf(speed, 2.5)
@@ -322,6 +341,7 @@ func _place() -> void:
 	_model.push = 1.0 if pushing else 0.0
 	_model.push_phase = fmod(_push_phase, 1.0)
 	_model.off = mode == Mode.OFF
+	_model.ending = has_arrived
 	_model.off_time = off_time
 
 
