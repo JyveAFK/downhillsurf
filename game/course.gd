@@ -432,6 +432,28 @@ func _lerp_by_z(values: PackedFloat32Array, z: float) -> float:
 
 ## A plain course through the given points, resampled every metre: the seafront road you
 ## coast along after the ride. No tunnels, hairpins or switchbacks.
+## How far inside a tunnel's portals `s` is (the portals stand Road.PORTAL_OUT out past each
+## end): positive between a tunnel's two portal faces, the distance to the nearer one;
+## negative outside every tunnel, the distance to the nearest portal face.
+func portal_depth(s: float) -> float:
+	var best := -INF
+	for t in tunnels:
+		best = maxf(best, minf(s - (t.x - Road.PORTAL_OUT), (t.y + Road.PORTAL_OUT) - s))
+	return best
+
+
+## Distance along the road of the point on it nearest to `p` (in plan).
+func closest_s(p: Vector3) -> float:
+	var best := 0
+	var best_d := INF
+	for i in points.size():
+		var d := Vector2(points[i].x - p.x, points[i].z - p.z).length_squared()
+		if d < best_d:
+			best_d = d
+			best = i
+	return float(best) * STEP
+
+
 static func along(pts: PackedVector3Array, p_half_width: float) -> Course:
 	var c := Course.new()
 	c.half_width = p_half_width

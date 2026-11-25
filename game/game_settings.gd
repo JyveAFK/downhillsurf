@@ -26,6 +26,9 @@ const PATH := "user://settings.cfg"
 # --- Kept between sessions ---
 var volume := {"Master": 0.9, "Music": 0.7, "Wind": 0.8, "Surf": 0.8}
 var camera_style := 0
+## Metres from the rider's head to the camera as it circles you at the end.
+var end_camera_distance := 4.5
+const END_CAMERA_RANGE := Vector2(1.6, 14.0)
 var speed_blur := true
 var detail: int = Detail.MEDIUM
 var fullscreen := false
@@ -73,6 +76,7 @@ func save_settings() -> void:
 	for bus: String in volume:
 		cf.set_value("volume", bus, volume[bus])
 	cf.set_value("view", "camera_style", camera_style)
+	cf.set_value("view", "end_camera_distance", end_camera_distance)
 	cf.set_value("view", "speed_blur", speed_blur)
 	cf.set_value("view", "detail", detail)
 	cf.set_value("view", "fullscreen", fullscreen)
@@ -92,6 +96,7 @@ func load_settings() -> void:
 	for bus: String in volume:
 		volume[bus] = float(cf.get_value("volume", bus, volume[bus]))
 	camera_style = int(cf.get_value("view", "camera_style", camera_style))
+	end_camera_distance = clampf(float(cf.get_value("view", "end_camera_distance", end_camera_distance)), END_CAMERA_RANGE.x, END_CAMERA_RANGE.y)
 	speed_blur = bool(cf.get_value("view", "speed_blur", speed_blur))
 	detail = int(cf.get_value("view", "detail", detail))
 	fullscreen = bool(cf.get_value("view", "fullscreen", fullscreen))

@@ -51,6 +51,17 @@ func _ready() -> void:
 	left.add_child(Ui.row("Camera", Ui.options(GameSettings.CAMERA_NAMES, GameSettings.camera_style, func(i: int) -> void:
 		GameSettings.camera_style = i
 		_changed())))
+	var end_cam := HSlider.new()
+	end_cam.min_value = GameSettings.END_CAMERA_RANGE.x
+	end_cam.max_value = GameSettings.END_CAMERA_RANGE.y
+	end_cam.step = 0.1
+	end_cam.value = GameSettings.end_camera_distance
+	end_cam.custom_minimum_size = Vector2(200, 28)
+	end_cam.tooltip_text = "How close the camera circles you at the end: left is close on your face, right is a wide view of the bay."
+	end_cam.value_changed.connect(func(v: float) -> void:
+		GameSettings.end_camera_distance = v
+		_changed())
+	left.add_child(Ui.row("End camera", end_cam))
 	left.add_child(Ui.row("Detail", Ui.options(GameSettings.DETAIL_NAMES, GameSettings.detail, func(i: int) -> void:
 		GameSettings.detail = i
 		_changed())))

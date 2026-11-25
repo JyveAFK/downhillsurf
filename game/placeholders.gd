@@ -327,3 +327,51 @@ static func clock_tower() -> ArrayMesh:
 		tri(st, Transform3D.IDENTITY, c[k], c[(k + 1) % 4], top, roof.darkened(0.08 * float(k % 2)))
 	box(st, Transform3D(Basis(), Vector3(0, 28.6, 0)), Vector3(0.15, 1.4, 0.15), Color(0.85, 0.7, 0.3))
 	return _finish(st)
+
+
+## A park bench about 1.8 m long, origin on the ground, the seat facing +Z.
+static func bench(st: SurfaceTool, xf: Transform3D) -> void:
+	var wood := Color(0.62, 0.4, 0.24)
+	var iron := Color(0.2, 0.22, 0.24)
+	for side: float in [-0.75, 0.75]:
+		box(st, xf * Transform3D(Basis(), Vector3(side, 0.22, 0.0)), Vector3(0.08, 0.44, 0.5), iron)
+		box(st, xf * Transform3D(Basis(Vector3.RIGHT, -0.2), Vector3(side, 0.7, -0.24)), Vector3(0.08, 0.6, 0.06), iron)
+	box(st, xf * Transform3D(Basis(), Vector3(0, 0.46, 0.0)), Vector3(1.8, 0.06, 0.5), wood)
+	box(st, xf * Transform3D(Basis(Vector3.RIGHT, -0.2), Vector3(0, 0.78, -0.27)), Vector3(1.8, 0.3, 0.05), wood)
+
+
+## A small sailing boat about 7 m long, origin at the waterline, bow towards -Z.
+static func sailboat() -> ArrayMesh:
+	var st := _begin()
+	var white := Color(0.97, 0.97, 0.95)
+	var stripe := Color(0.2, 0.42, 0.62)
+	var wood := Color(0.7, 0.5, 0.32)
+	box(st, Transform3D(Basis(), Vector3(0, 0.1, 0.4)), Vector3(2.4, 1.2, 5.6), white) # hull
+	box(st, Transform3D(Basis(), Vector3(0, 0.45, 0.4)), Vector3(2.46, 0.18, 5.66), stripe)
+	# The bow: two sloping sides meeting at a point.
+	var bow := Vector3(0, 0.7, -3.6)
+	var keel := Vector3(0, -0.5, -2.4)
+	for side: float in [-1.0, 1.0]:
+		var top := Vector3(1.2 * side, 0.7, -2.4)
+		var bottom := Vector3(1.2 * side, -0.5, -2.4)
+		if side > 0.0:
+			tri(st, Transform3D.IDENTITY, top, bottom, bow, white)
+			tri(st, Transform3D.IDENTITY, bottom, keel, bow, white)
+		else:
+			tri(st, Transform3D.IDENTITY, bottom, top, bow, white)
+			tri(st, Transform3D.IDENTITY, keel, bottom, bow, white)
+	tri(st, Transform3D.IDENTITY, Vector3(-1.2, 0.7, -2.4), Vector3(1.2, 0.7, -2.4), bow, wood) # fore deck
+	box(st, Transform3D(Basis(), Vector3(0, 0.71, 0.8)), Vector3(2.2, 0.02, 4.6), wood) # deck
+	box(st, Transform3D(Basis(), Vector3(0, 1.1, 1.2)), Vector3(1.6, 0.8, 2.0), white) # cabin
+	box(st, Transform3D(Basis(), Vector3(0, 1.12, 0.18)), Vector3(1.2, 0.3, 0.04), Color(0.3, 0.42, 0.55, 0.5)) # window
+	box(st, Transform3D(Basis(), Vector3(0, 5.0, -0.6)), Vector3(0.14, 8.6, 0.14), Color(0.85, 0.85, 0.82)) # mast
+	box(st, Transform3D(Basis(), Vector3(0, 1.7, 1.2)), Vector3(0.1, 0.1, 3.6), Color(0.85, 0.85, 0.82)) # boom
+	# Sails (both faces): the main behind the mast, the jib in front.
+	var sails := [
+		[Vector3(0, 9.0, -0.55), Vector3(0, 1.8, -0.55), Vector3(0, 1.8, 2.9)],
+		[Vector3(0, 8.2, -0.7), Vector3(0, 0.9, -3.4), Vector3(0, 0.9, -0.75)],
+	]
+	for t: Array in sails:
+		tri(st, Transform3D.IDENTITY, t[0], t[1], t[2], Color(1.0, 0.99, 0.96))
+		tri(st, Transform3D.IDENTITY, t[0], t[2], t[1], Color(0.96, 0.95, 0.92))
+	return _finish(st)

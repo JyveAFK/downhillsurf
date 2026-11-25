@@ -18,6 +18,8 @@ const CHUNK := 256.0
 const ROAD_REACH := 90.0 ## Road info is kept up to this far from the road.
 const FAR := 1.0e9
 const SHOULDER := 2.2
+## Metres the solid portal block reaches in behind each portal face (see Road).
+const PORTAL_BLOCK := 7.0
 
 var course: Course
 var land: Land
@@ -135,6 +137,7 @@ func _build_band(band: int) -> void:
 					rl[k] = dx * rx + dz * rz
 	# 2. Heights, carved.
 	var hw := course.half_width
+	var portal_top := Road.PORTAL_TOP * Road.scale_for(hw)
 	for jz in rows:
 		var z := origin.y + float(r0 + jz) * RES
 		var land_row := land.row(z)
@@ -154,16 +157,21 @@ func _build_band(band: int) -> void:
 			var s := rs[k]
 			var hr := course.position(s).y
 			var tun := course.tunnel_ramp(s, 45.0)
+			var inside := course.portal_depth(s)
 			if tun > 0.0:
 				var hill := hr + 22.0 - maxf(0.0, d - 18.0) * 0.55
+				# Just behind each portal keep the hill below the top of the portal block, so
+				# it is hidden under it, then let it rise.
+				if inside > -2.0:
+					hill = minf(hill, hr + portal_top - 0.6 + maxf(inside - PORTAL_BLOCK, 0.0) * 1.6)
 				nh = lerpf(nh, maxf(nh, hill), smoothstep(0.0, 1.0, tun))
 			var w0 := hw + SHOULDER
 			var diff := nh - hr
 			var blend := 5.0 + absf(diff) * (0.75 if diff > 0.0 else 1.25)
 			blend = minf(blend, ROAD_REACH - w0 - 2.0)
 			var t := smoothstep(w0, w0 + blend, d)
-			if course.in_tunnel(s, 0.5):
-				t = 1.0
+			if inside > 0.8:
+				t = 1.0 # behind the portal face: the hill, not a cutting
 			h[k] = lerpf(hr - 0.3, nh, t)
 	_mutex.lock()
 	_bands[band] = [h, nat, rd, rs, rl]

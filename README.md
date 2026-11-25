@@ -31,7 +31,12 @@ five minutes on the Towering and Steep mountains, and about sixteen on the Long 
 
 Speed has a soft top (`top_speed_kmh` on the Main node, 70 to start with): the air drags
 much harder as you near it, so you ease into it rather than hit a wall. Tucking runs a
-little past it.
+little past it. The speed shows as a dial in the top left (`game/speed_dial.gd`): no
+numbers, just ticks from 0 to 100 km/h and a needle.
+
+Braking also lets you turn tighter: the board digs its edges in, leans further and grips
+better the harder you brake (`brake_carve_lean`, `brake_carve_steer` on `Rider`), so you can
+scrub speed and carve round a sharp hairpin without running wide.
 
 ## The mountain
 
@@ -55,15 +60,22 @@ speed, distance and drop, how often you stepped off, mountain and seed) and *Rid
 *New seed* / *Title screen*, then after a few seconds tucks itself small into the top right
 corner. From the arch on, the path steers for you: W still pushes and S still brakes (no
 tuck), and you roll down the straight and along the seafront road (`Course.along`, built
-from the town's promenade). The camera comes in close and slowly circles the rider's head
-(`end_orbit_seconds`, `end_distance` on `ChaseCamera`), so the seaside, the town and the
-mountains you came down all swing past; drag (or A / D) to turn it, and drag up to rise for
-a wider view, then let go and it settles back into the slow circle. When you roll to a stop,
-or the road runs out, the rider steps off and waves (W rolls on again while there is road
-left). The music settles home on its key's own chord.
+from the town's promenade), braking gently (`stop_decel` on `Rider`) to a stop in the middle
+of the end square. The camera comes in close and slowly circles the rider's head
+(`end_orbit_seconds` on `ChaseCamera`; how close is the *End camera* slider in Options), so
+the seaside, the town and the mountains you came down all swing past; drag (or A / D) to
+turn it, and drag up to rise for a wider view, then let go and it settles back into the slow
+circle. When you stop, the rider steps off and waves (W rolls on again while there is road
+left, and then you stop wherever you like). The music settles home on its key's own chord.
 
-Just past where you usually stop stands the village's ending landmark: PropSet
-`ending_landmark`, or a clock tower whose faces glow at night. The sea there is bright blue with a sun
+The end square (`Town.SQUARE_Z`, `SQUARE_HALF`, `SQUARE_DEPTH`) is an open, paved space on
+the land side of the seafront with benches facing the sea and a lamp at each corner. Nothing
+tall stands on the sea side, and the village's buildings keep well back from it and from the
+whole seafront road (`setback` on `Town`, measured from each building's whole footprint).
+The ending landmark frames the back corner of the square: PropSet `ending_landmark`, or a
+clock tower whose faces glow at night. Out on the water in front of it a boat bobs at its
+mooring: PropSet `ending_boat`, or `game/ending_boat.tscn` (put your model and particles
+under its `Float` node, which bobs and rocks). The sea there is bright blue with a sun
 path, turquoise shallows and foam lines rolling in to break on the beach (`SeaCoast` makes
 a small shore-distance texture for the shader), with a gentle surf sound as you come near.
 The road's edges slope down into the ground (`Road.VERGE_WIDTH`, `VERGE_DROP`), so no gap
@@ -196,8 +208,11 @@ placeholder. `game/prop_set.gd` documents every slot; in short:
   is shown when the lamps are on, and its lights are switched on near you), `rail_section`
   (a mesh about 2 m long from z = 0 to z = -2, +X towards the drop, bent to follow each
   curve) and `rail_post` (placed every `rail_post_spacing` metres).
-- **The ending**: `ending_landmark`, a one-off building in the village where the ride ends
-  (origin at its base, front facing +Z towards the road and the sea).
+- **The ending**: `ending_landmark`, a one-off building at the back of the end square
+  (origin at its base, front facing +Z towards the road and the sea), and `ending_boat`, a
+  boat out on the water in front of it (origin at sea level; duplicate
+  `game/ending_boat.tscn` and put your model and any particles under `Float`, which bobs and
+  rocks).
 - **Extras**: `special_scenes`, of which `special_count` (30) are dotted beside the road
   each run, picked from the seed.
 - **Rider and board**: scenes of your own, or edit `game/rider_model.tscn` and
@@ -234,8 +249,11 @@ their local X axis as you roll (put each wheel's pivot at its centre). Particles
 decals are welcome; they lean with the board.
 
 Tunnel portals are placeholder concrete for now. The tube runs `Road.PORTAL_OUT` metres
-out past each end of the hill, and the portal stands there; a model of your own could
-replace the portal boxes later (not wired up yet).
+out past each end of the hill, and the portal stands there: a face with short wing walls out
+in front, and a solid block running back into the hill above the tube. The hill behind the
+face is kept just below the block's top (`WorldField.PORTAL_BLOCK`), and the ground is only
+opened right round the face, so no gap shows above or beside the portal. A model of your own
+could replace the portal boxes later (not wired up yet).
 
 ## Look and feel settings
 

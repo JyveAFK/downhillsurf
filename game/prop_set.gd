@@ -51,9 +51,14 @@ extends Resource
 
 @export_group("The ending")
 ## A one-off building in the village where the ride ends (a clock tower, a fountain...):
-## beside the seafront road, a little past where you usually roll to a stop. Origin at its
-## base, front facing +Z (towards the road and the sea). Empty = a clock tower.
+## at the back corner of the end square, where you roll to a stop. Origin at its base, front
+## facing +Z (towards the road and the sea). Empty = a clock tower.
 @export var ending_landmark: PackedScene
+## A boat (or any vessel) out on the water in front of the end square. Origin at sea level,
+## bow along -Z. Easiest: duplicate res://game/ending_boat.tscn and put your model and
+## particles under its "Float" node, which bobs and rocks. Empty = that scene with a
+## placeholder sailing boat.
+@export var ending_boat: PackedScene
 
 @export_group("Extras")
 ## A few dozen of these are scattered beside the road for flavour, from the seed.

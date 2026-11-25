@@ -53,6 +53,15 @@ var coast: Course
 ## Metres of the main road's end that `coast` starts with (it overlaps, for a seamless switch).
 var coast_lead := 0.0
 var coasting := false
+## Where on `coast` the ride comes to a stop (the end square), or -1 to roll on until you
+## stop by yourself.
+var end_stop_s := -1.0
+var stop_s := -1.0 # end_stop_s until you have stopped there; then hopping on rolls on
+## How gently it slows into the stop (m/s^2).
+@export var stop_decel := 0.55
+## Braking lets you turn tighter: extra lean (radians) and steering at full brake.
+@export var brake_carve_lean := 0.22
+@export var brake_carve_steer := 0.6
 ## True once past the finish (the start of the last straight).
 var has_arrived := false
 ## True once the rider has rolled to a stop after the finish (and stepped off).
@@ -106,6 +115,7 @@ func reset() -> void:
 	coasting = false
 	has_arrived = false
 	ended = false
+	stop_s = end_stop_s
 	top_speed_reached = 0.0
 	step_offs = 0
 	grass_time = 0.0
@@ -189,6 +199,14 @@ func _physics(delta: float) -> void:
 			brake = maxf(brake, clampf(over / 5.0, 0.0, 1.0) * 0.6 * assist)
 	if stop_at_end and s > end_zone:
 		brake = maxf(brake, 0.6)
+	if coasting and has_arrived and stop_s > 0.0 and not ended:
+		# Roll gently into the end square and come to rest in the middle of it.
+		var d := stop_s - s
+		var v_want := sqrt(2.0 * stop_decel * maxf(d, 0.0))
+		if speed > v_want + 0.1:
+			brake = maxf(brake, clampf((speed - v_want) * 0.5, 0.05, 1.0) * (0.4 if d > 2.0 else 1.0))
+		elif input_brake < 0.05 and speed < minf(v_want, 2.2):
+			acc += 0.8 # a little roll, so you don't stop short of it
 	# Brakes strong enough to hold you even on the steepest stretch.
 	acc -= (brake_power + 0.8 * g * maxf(-grade, 0.0)) * brake
 	# The grass past the white line drags, more the further out.
@@ -214,10 +232,14 @@ func _physics(delta: float) -> void:
 	var steer := 0.0 if has_arrived else input_lean # after the finish the path steers
 	if has_arrived:
 		helped = 1.0
-	var target := clampf(need * helped + steer * max_lean * 0.8, -max_lean, max_lean)
-	var wl := lean_response
+	# Braking: dig the edges in and carve, so you can turn tighter (and hold the inside of a
+	# hairpin) while you scrub speed.
+	var carve := 0.0 if has_arrived else clampf(input_brake, 0.0, 1.0) * clampf(speed / 4.0, 0.0, 1.0)
+	var lean_max := max_lean + brake_carve_lean * carve
+	var target := clampf(need * maxf(helped, lerpf(helped, 1.0, carve)) + steer * lean_max * 0.8 * (1.0 + brake_carve_steer * carve), -lean_max, lean_max)
+	var wl := lean_response * (1.0 + 0.4 * carve)
 	_lean_vel += (wl * wl * (target - lean) - 2.0 * wl * _lean_vel) * delta
-	lean = clampf(lean + _lean_vel * delta, -max_lean, max_lean)
+	lean = clampf(lean + _lean_vel * delta, -lean_max, lean_max)
 	var pull := g * tan(lean) - speed * speed * course.curvature(s)
 	if on_grass <= 0.0:
 		# Drift gently back towards the middle (more firmly on narrow paths).
@@ -227,7 +249,7 @@ func _physics(delta: float) -> void:
 	elif _rejoin > 0.0:
 		pull -= signf(lateral) * 2.5
 	_lat_speed += pull * delta
-	_lat_speed *= exp(-delta * 1.6)
+	_lat_speed *= exp(-delta * (1.6 + 1.4 * carve)) # carving grips: less sliding wide
 	if speed < 0.2:
 		_lat_speed *= exp(-delta * 6.0)
 	lateral += _lat_speed * delta
@@ -236,7 +258,7 @@ func _physics(delta: float) -> void:
 	var r := rails[clampi(int(s / 2.0), 0, rails.size() - 1)] if not rails.is_empty() and not coasting else 0
 	if (side < 0.0 and (r & 1) != 0) or (side > 0.0 and (r & 2) != 0):
 		limit = hw + 0.45 # the guardrail
-	if course.tunnel_ramp(s, Road.PORTAL_OUT + 1.0) > 0.0:
+	if course.tunnel_ramp(s, Road.PORTAL_OUT + Road.PORTAL_WINGS + 0.5) > 0.0:
 		limit = hw + 0.8 # the tunnel wall
 	if absf(lateral) > limit:
 		lateral = side * limit
@@ -279,6 +301,7 @@ func _physics(delta: float) -> void:
 		mode = Mode.OFF
 		off_time = 0.0
 		_stopped_for = 0.0
+		stop_s = -1.0
 		if not ended:
 			ended = true
 			finished.emit()

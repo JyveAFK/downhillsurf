@@ -40,6 +40,7 @@ var _check_timer := 0.0
 var _last_axis_dist := 0.0
 var _probe_points: Array[Vector3] = [] # local points that must all be hidden
 var _landmark := Vector3(0, 0, 1e6) # local spot of the ending landmark
+var _road_pts := PackedVector2Array() # local (x, z) of the road's centre line through town
 var _rng := RandomNumberGenerator.new()
 
 
@@ -51,7 +52,10 @@ func build(p_course: Course, p_field: WorldField, terrain_mat: Material, toon_ma
 	true_origin = Vector3(end.x, 0.0, end.z)
 	_build_land(terrain_mat)
 	_build_promenade(road_mat)
+	_collect_road()
+	_build_square(toon_mat)
 	_place_landmark(toon_mat, props)
+	_place_boat(props)
 	_build_buildings(toon_mat, props)
 	_build_trees(foliage_mat)
 	reset()
@@ -312,22 +316,135 @@ func lamp_spots() -> Array[Transform3D]:
 	return out
 
 
-## The ending landmark (PropSet `ending_landmark`, or a clock tower): on the land side of the
-## seafront a little past where you usually roll to a stop, facing the sea, so it is ahead
-## of you as you coast in and the camera sweeps past it as it circles you at the end.
-const LANDMARK_Z := -175.0
+## The end square: an open, paved space on the land side of the seafront where the ride
+## comes to a stop, so the camera has the whole view (the bay, the village, the mountains you
+## came down) as it circles you. Its middle is `SQUARE_Z` along the seafront. Nothing tall
+## stands on the sea side; benches face the sea; the landmark frames the back of it.
+const SQUARE_Z := -205.0
+## Half its length along the road, and how deep it runs inland from the road's edge.
+const SQUARE_HALF := 36.0
+const SQUARE_DEPTH := 34.0
+## Metres between the seafront road's edge and the village's buildings (front gardens).
+@export var setback := 12.0
 
 
-func _place_landmark(material: Material, props: PropSet) -> void:
-	var z := LANDMARK_Z
-	var p := Vector3(_promenade_x(z), 0.0, z)
-	var nxt := Vector3(_promenade_x(z - 4.0), 0.0, z - 4.0)
+## The square's frame (local): origin on the middle of the road at its centre, +X towards
+## the sea, -Z along the road (the way you ride).
+func square_frame() -> Transform3D:
+	var p := Vector3(_promenade_x(SQUARE_Z), promenade_height(), SQUARE_Z)
+	var nxt := Vector3(_promenade_x(SQUARE_Z - 4.0), p.y, SQUARE_Z - 4.0)
 	var fwd := (nxt - p).normalized()
-	var r := Vector3(-fwd.z, 0.0, fwd.x) # towards the sea
-	var spot := p - r * (course.half_width + 0.35 + Road.VERGE_WIDTH + 11.0)
+	var r := Vector3(-fwd.z, 0.0, fwd.x)
+	return Transform3D(Basis(r, Vector3.UP, -fwd), p)
+
+
+## Where the ride comes to a stop, in world space with the town in its true place.
+func stop_point() -> Vector3:
+	return true_origin + square_frame().origin
+
+
+func _road_edge() -> float:
+	return course.half_width + 0.35 + Road.VERGE_WIDTH
+
+
+func _collect_road() -> void:
+	_road_pts.clear()
+	var s := maxf(course.length - 160.0, 0.0)
+	while s < course.length:
+		var p := course.position(s) - true_origin
+		_road_pts.append(Vector2(p.x, p.z))
+		s += 3.0
+	var z := 0.0
+	while z > -1400.0:
+		_road_pts.append(Vector2(_promenade_x(z), z))
+		z -= 3.0
+
+
+## Metres from a local point to the middle of the road through town.
+func _road_distance(x: float, z: float) -> float:
+	var best := 1e9
+	for p in _road_pts:
+		if absf(p.y - z) < 80.0:
+			best = minf(best, Vector2(x, z).distance_to(p))
+	return best
+
+
+## True when a building of this footprint radius at a local point would crowd the road, the
+## square or the landmark.
+func _crowds(x: float, z: float, radius: float) -> bool:
+	if _road_distance(x, z) < _road_edge() + setback + radius:
+		return true
+	var f := square_frame()
+	var l := f.affine_inverse() * Vector3(x, f.origin.y, z)
+	if absf(l.z) < SQUARE_HALF + 14.0 + radius and -l.x < _road_edge() + SQUARE_DEPTH + 8.0 + radius:
+		return true
+	return Vector2(x - _landmark.x, z - _landmark.z).length() < 9.0 + radius
+
+
+func _build_square(material: Material) -> void:
+	var f := square_frame()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var edge := _road_edge()
+	var y := promenade_height()
+	var pave := Color(0.74, 0.68, 0.6)
+	var kerb := Color(0.6, 0.56, 0.52)
+	# The paving: a slab level with the road, deep enough to meet the ground below.
+	var mid := -(edge + SQUARE_DEPTH * 0.5)
+	Placeholders.box(st, f * Transform3D(Basis(), Vector3(mid, -1.0, 0.0)), Vector3(SQUARE_DEPTH, 2.0 - 0.02, SQUARE_HALF * 2.0), pave)
+	# A low kerb round the three land sides, and a few darker bands across the paving.
+	var back := -(edge + SQUARE_DEPTH)
+	Placeholders.box(st, f * Transform3D(Basis(), Vector3(back, -0.8, 0.0)), Vector3(0.6, 2.0, SQUARE_HALF * 2.0 + 0.6), kerb)
+	for side: float in [-1.0, 1.0]:
+		Placeholders.box(st, f * Transform3D(Basis(), Vector3(mid, -0.8, side * SQUARE_HALF)), Vector3(SQUARE_DEPTH, 2.0, 0.6), kerb)
+	for k in range(-2, 3):
+		Placeholders.box(st, f * Transform3D(Basis(), Vector3(mid, -0.99, float(k) * 14.0)), Vector3(SQUARE_DEPTH - 0.4, 2.0, 1.2), kerb.lightened(0.15))
+	# Benches: a row on the square facing the sea, and a few on the sea side of the road.
+	for k in range(-2, 3):
+		if k == 0:
+			continue # leave the middle open, where you stop
+		Placeholders.bench(st, f * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-(edge + 6.0), 0.0, float(k) * 13.0)))
+	for k in range(-1, 2):
+		var at := f * Vector3(edge + 2.4, 0.0, float(k) * 22.0 + 7.0)
+		var g := minf(land_height(at.x, at.z), y)
+		Placeholders.bench(st, Transform3D(f.basis * Basis(Vector3.UP, PI * 0.5), Vector3(at.x, g, at.z)))
+	# A few planters with small trees at the back corners, low enough to see over.
+	for side: float in [-1.0, 1.0]:
+		var c := f * Vector3(back + 3.0, 0.0, side * (SQUARE_HALF - 4.0))
+		Placeholders.box(st, Transform3D(f.basis, c + Vector3(0, 0.35, 0)), Vector3(2.4, 0.7, 2.4), kerb)
+		Placeholders.blob(st, c + Vector3(0, 1.4, 0), Vector3(1.3, 1.1, 1.3), 4, 8, Color(0.45, 0.7, 0.35), Color(0.3, 0.5, 0.25))
+	st.index()
+	var mi := MeshInstance3D.new()
+	mi.name = "EndSquare"
+	mi.mesh = st.commit()
+	mi.material_override = material
+	add_child(mi)
+
+
+## Extra lamps round the square (local; the light's arm points along +X).
+func square_lamp_spots() -> Array[Transform3D]:
+	var out: Array[Transform3D] = []
+	var f := square_frame()
+	var back := -(_road_edge() + SQUARE_DEPTH - 1.2)
+	for z: float in [-SQUARE_HALF + 1.5, SQUARE_HALF - 1.5]:
+		for x: float in [-(_road_edge() + 1.0), back]:
+			var foot := f * Vector3(x, 0.0, z)
+			var towards := (f.origin - foot)
+			towards.y = 0.0
+			towards = towards.normalized()
+			out.append(Transform3D(Basis(towards, Vector3.UP, towards.cross(Vector3.UP)), foot))
+	return out
+
+
+## The ending landmark (PropSet `ending_landmark`, or a clock tower): at the back corner of
+## the square, facing the sea. It frames the view as the camera circles you rather than
+## blocking it.
+func _place_landmark(material: Material, props: PropSet) -> void:
+	var f := square_frame()
+	var spot := f * Vector3(-(_road_edge() + SQUARE_DEPTH + 7.0), 0.0, -(SQUARE_HALF - 10.0))
 	spot.y = minf(land_height(spot.x, spot.z), promenade_height()) - 0.3
 	_landmark = spot
-	var xf := Transform3D(Basis(Vector3.UP, atan2(r.x, r.z)), spot)
+	var xf := Transform3D(f.basis * Basis(Vector3.UP, PI * 0.5), spot)
 	if props != null and props.ending_landmark != null:
 		var n := props.ending_landmark.instantiate()
 		if n is Node3D:
@@ -342,6 +459,25 @@ func _place_landmark(material: Material, props: PropSet) -> void:
 	mi.material_override = material
 	mi.transform = xf
 	add_child(mi)
+
+
+## The boat (PropSet `ending_boat`, or res://game/ending_boat.tscn): out on the water in
+## front of the square, a little to one side, at sea level. The scene does its own bobbing.
+func _place_boat(props: PropSet) -> void:
+	var scene: PackedScene = props.ending_boat if props != null and props.ending_boat != null else null
+	if scene == null:
+		scene = load("res://game/ending_boat.tscn") as PackedScene
+	if scene == null:
+		return
+	var n := scene.instantiate()
+	if not n is Node3D:
+		n.free()
+		return
+	var f := square_frame()
+	var at := f * Vector3(_road_edge() + 52.0, 0.0, 14.0)
+	n.name = "EndingBoat"
+	(n as Node3D).transform = Transform3D(f.basis * Basis(Vector3.UP, 0.4), Vector3(at.x, 0.0, at.z))
+	add_child(n)
 
 
 ## Surface height of the seafront road: level with the end of the main road.
@@ -393,20 +529,30 @@ func _build_buildings(material: Material, props: PropSet) -> void:
 		while q < 400.0:
 			var zz := z + _rng.randf_range(-6.0, 6.0)
 			var x := shore(zz) - q - _rng.randf_range(-5.0, 5.0)
-			if absf(x - _promenade_x(zz)) < course.half_width + 9.0 or Vector2(x - _landmark.x, zz - _landmark.z).length() < 17.0:
-				q += 18.0
-				continue
 			if _rng.randf() < 0.18 + q / 900.0:
 				q += _rng.randf_range(14.0, 26.0)
+				continue
+			# Pick what goes here first, so its whole footprint can be kept clear of the road.
+			var wall: Color = Placeholders.WALLS[_rng.randi() % Placeholders.WALLS.size()]
+			var pick := -1
+			var size := Vector3(_rng.randf_range(7.0, 11.0), _rng.randf_range(4.0, 7.5), _rng.randf_range(6.0, 9.0))
+			var tall := false
+			if not custom.is_empty() or not scenes.is_empty():
+				pick = _rng.randi() % (custom.size() + scenes.size())
+				size = Vector3(20.0, 10.0, 14.0) # unknown: assume a big one
+			elif q < 110.0 and _rng.randf() < 0.45:
+				tall = true
+				size = Vector3(_rng.randf_range(14.0, 26.0), _rng.randf_range(9.0, 19.0), _rng.randf_range(10.0, 14.0))
+			var radius := Vector2(size.x, size.z).length() * 0.5
+			if _crowds(x, zz, radius):
+				q += 12.0
 				continue
 			var y := land_height(x, zz)
 			# Face the sea (towards +x, turned with the shoreline).
 			var tangent := Vector3(shore(zz - 5.0) - shore(zz + 5.0), 0.0, -10.0).normalized()
 			var yaw := atan2(-tangent.z, tangent.x) + PI * 0.5 + _rng.randf_range(-0.2, 0.2)
 			var xf := Transform3D(Basis(Vector3.UP, yaw), Vector3(x, y - 0.4, zz))
-			var wall: Color = Placeholders.WALLS[_rng.randi() % Placeholders.WALLS.size()]
-			if not custom.is_empty() or not scenes.is_empty():
-				var pick := _rng.randi() % (custom.size() + scenes.size())
+			if pick >= 0:
 				if pick < custom.size():
 					var mi := MeshInstance3D.new()
 					mi.mesh = custom[pick]
@@ -419,11 +565,9 @@ func _build_buildings(material: Material, props: PropSet) -> void:
 						add_child(inst)
 					else:
 						inst.free()
-			elif q < 110.0 and _rng.randf() < 0.45:
-				var size := Vector3(_rng.randf_range(14.0, 26.0), _rng.randf_range(9.0, 19.0), _rng.randf_range(10.0, 14.0))
+			elif tall:
 				Placeholders.block(st, xf, size, wall, Color(0.85, 0.85, 0.82))
 			else:
-				var size := Vector3(_rng.randf_range(7.0, 11.0), _rng.randf_range(4.0, 7.5), _rng.randf_range(6.0, 9.0))
 				var roof: Color = Placeholders.ROOFS[_rng.randi() % Placeholders.ROOFS.size()]
 				Placeholders.house(st, xf, size, _rng.randf_range(2.0, 3.2), wall, roof, true)
 			count += 1
