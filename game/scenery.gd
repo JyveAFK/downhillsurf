@@ -103,18 +103,22 @@ func _place_trees() -> void:
 			var x := field.origin.x + (float(i) + _rng.randf()) * spacing
 			var z := field.origin.y + (float(j) + _rng.randf()) * spacing
 			var f := land.forest(x, z)
+			var d := field.road_distance(x, z)
+			# On a face of switchbacks, a band of trees beside each leg hides the leg below.
+			var stack := course.stack_at_z(z) if d < hw + 30.0 else 0.0
+			if stack > 0.3:
+				f = maxf(f, 0.85 * stack)
 			var r := _rng.randf()
 			if r > f * 0.9 + 0.015:
 				continue
-			var d := field.road_distance(x, z)
 			if d < hw + 5.5:
 				continue
-			if d < hw + 14.0 and _rng.randf() < 0.6:
+			if d < hw + 14.0 and stack < 0.3 and _rng.randf() < 0.6:
 				continue # keep the roadside a little open
 			var y := _ground(x, z)
 			if y < 2.5:
 				continue
-			if field.normal_at(x, z).y < 0.72:
+			if field.normal_at(x, z).y < (0.6 if stack > 0.3 else 0.72):
 				continue
 			if _blocked(x, z):
 				continue
@@ -158,7 +162,7 @@ func _place_roadside() -> void:
 	var step := 0.9 / sqrt(maxf(props.grass_density, 0.05))
 	var s := 0.0
 	while s < course.length:
-		if course.tunnel_ramp(s, 3.0) <= 0.0:
+		if course.tunnel_ramp(s, Road.PORTAL_OUT + 2.0) <= 0.0:
 			for side: float in [-1.0, 1.0]:
 				for k in 2:
 					var off := hw + 0.5 + pow(_rng.randf(), 1.6) * 14.0

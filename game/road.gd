@@ -4,6 +4,9 @@ extends Node3D
 
 const STEP := 2.0
 const RAIL_OFFSET := 0.9 ## Guardrail distance beyond the asphalt edge.
+## The tunnel tube runs this far out past each end of the hill, and the portal stands there.
+## It must cover the slot the ground leaves for the tube (see Terrain), so no gap shows.
+const PORTAL_OUT := 7.5
 
 var course: Course
 var field: WorldField
@@ -57,13 +60,16 @@ func _build_ribbon() -> void:
 func _build_tunnel(t: Vector2) -> void:
 	# A boxy tube with chamfered ceiling corners, faces pointing inwards, and a portal at each end.
 	var hw := course.half_width + 1.3
-	var section := [Vector2(-hw, -0.4), Vector2(-hw, 4.6), Vector2(-hw + 1.6, 6.6), Vector2(hw - 1.6, 6.6), Vector2(hw, 4.6), Vector2(hw, -0.4)]
+	var edge := course.half_width + 0.3
+	# Floor strip from the asphalt edge to the wall, up the wall, across the chamfered
+	# ceiling, down and back along the floor: one loop, so every face points inwards.
+	var section := [Vector2(-edge, 0.03), Vector2(-hw, 0.03), Vector2(-hw, 4.6), Vector2(-hw + 1.6, 6.6), Vector2(hw - 1.6, 6.6), Vector2(hw, 4.6), Vector2(hw, 0.03), Vector2(edge, 0.03)]
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var cols := PackedColorArray()
 	var idx := PackedInt32Array()
-	var s0 := t.x - 1.0
-	var s1 := t.y + 1.0
+	var s0 := t.x - PORTAL_OUT
+	var s1 := t.y + PORTAL_OUT
 	var n := int((s1 - s0) / STEP) + 1
 	var m := section.size()
 	for i in n:
@@ -78,9 +84,9 @@ func _build_tunnel(t: Vector2) -> void:
 				nn += (section[j] - section[j - 1]).orthogonal()
 			if j < m - 1:
 				nn += (section[j + 1] - section[j]).orthogonal()
-			nn = -nn.normalized()
+			nn = nn.normalized()
 			norms.append((f.basis.x * nn.x + up * nn.y).normalized())
-			var shade := 0.5 if j == 0 or j == m - 1 else 0.62
+			var shade := 0.4 if j <= 1 or j >= m - 2 else 0.62
 			cols.append(Color(shade, shade, shade * 0.97))
 	for i in n - 1:
 		for j in m - 1:
@@ -107,7 +113,7 @@ func _build_tunnel(t: Vector2) -> void:
 	# Portals: a concrete face around the opening at each end.
 	var pst := SurfaceTool.new()
 	pst.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for end: float in [t.x - 1.0, t.y + 1.0]:
+	for end: float in [s0, s1]:
 		var f := course.frame(end)
 		var fwd := f.basis.x.cross(Vector3.UP)
 		var b := Basis(f.basis.x, Vector3.UP, fwd)
@@ -118,6 +124,15 @@ func _build_tunnel(t: Vector2) -> void:
 		Placeholders.box(pst, Transform3D(b, o - b.x * (hw + side * 0.5) + Vector3(0, 6.0, 0)), Vector3(side, 14.0, 1.6), c)
 		Placeholders.box(pst, Transform3D(b, o + Vector3(0, 10.0, 0)), Vector3(hw * 2.0 + 0.1, 6.8, 1.6), c)
 		Placeholders.box(pst, Transform3D(b, o + Vector3(0, 13.3, 0)), Vector3(hw * 2.0 + side * 2.0 + 0.6, 0.6, 2.0), c.darkened(0.15))
+		# Fill the two top corners of the opening down to the tube's chamfered ceiling.
+		for sx: float in [-1.0, 1.0]:
+			for dz: float in [-0.8, 0.8]:
+				var a := Vector3(sx * hw, 4.6, dz)
+				var bb := Vector3(sx * hw, 6.7, dz)
+				var cc := Vector3(sx * (hw - 1.6), 6.7, dz)
+				var xf := Transform3D(b, o)
+				Placeholders.tri(pst, xf, a, bb, cc, c)
+				Placeholders.tri(pst, xf, a, cc, bb, c)
 	var portals := MeshInstance3D.new()
 	pst.index()
 	portals.mesh = pst.commit()

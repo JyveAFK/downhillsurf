@@ -5,17 +5,22 @@ extends RefCounted
 ## The centre line is sampled every metre. Heading 0 points down the course (towards -Z),
 ## positive heading turns right (towards +X). The heading never turns more than about 75
 ## degrees off the course direction, so the road always makes progress towards the coast
-## (z only ever decreases), which lets the land be shaped by "height at this z".
+## (z only ever decreases), which lets the land be shaped by "height at this z". Hairpins
+## keep to that too: the legs run across the slope at about 81 degrees and each hairpin
+## turns back through the downhill direction, so a stack of switchbacks becomes a steep
+## face in the land.
 
 const STEP := 1.0
 const MAX_HEADING := 1.3
+## Heading of the straight legs between hairpins (about 81 degrees across the slope).
+const HAIRPIN_HEADING := 1.42
 
 var seed: int = 1
 ## Length of the road in metres. About 3.6 km rides in about five minutes.
 var length: float = 3600.0
 ## Half the asphalt width (two lanes).
 var half_width: float = 3.6
-var start_elevation: float = 330.0
+var start_elevation: float = 430.0
 var end_elevation: float = 3.2
 ## Metres of nearly flat, straight road at the end, rolling into town.
 var final_approach: float = 380.0
@@ -26,12 +31,14 @@ var curvatures := PackedFloat32Array() ## 1/m, positive turning right.
 var tunnels: Array[Vector2] = [] ## (start s, end s)
 var rock_gates := PackedFloat32Array() ## s of narrow passes between big rocks.
 var crests := PackedFloat32Array() ## s of humps that hide the view ahead.
+var hairpins: Array[float] = [] ## s at the apex of each hairpin.
 
 # z -> road lookups for shaping the land (z is strictly decreasing along the road).
 var _zs := PackedFloat32Array()
 var _xs := PackedFloat32Array()
 var _ys := PackedFloat32Array()
 var _vx := PackedFloat32Array() # road x smoothed over about a kilometre: the valley's line
+var _stack := PackedFloat32Array() # 0..1, how much the road here is switchbacks
 
 
 func generate(p_seed: int) -> void:
@@ -61,53 +68,79 @@ func generate(p_seed: int) -> void:
 		var a := maxi(i - 500, 0)
 		var b := mini(i + 500, n - 1)
 		_vx[i] = (sums[b + 1] - sums[a]) / float(b - a + 1)
+	# Switchback share, smoothed over +-120 m.
+	var legs := PackedFloat64Array()
+	legs.resize(n + 1)
+	legs[0] = 0.0
+	for i in n:
+		legs[i + 1] = legs[i] + smoothstep(0.9, 1.2, absf(headings[i]))
+	_stack.resize(n)
+	for i in n:
+		var a := maxi(i - 120, 0)
+		var b := mini(i + 120, n - 1)
+		_stack[i] = clampf(2.0 * (legs[b + 1] - legs[a]) / float(b - a + 1), 0.0, 1.0)
 
 
 func _plan_curvature(rng: RandomNumberGenerator, n: int) -> void:
 	curvatures.resize(n)
 	curvatures.fill(0.0)
-	var s := 0
-	var theta := 0.0
-	var x := 0.0
+	_theta = 0.0
+	_x = 0.0
+	hairpins.clear()
 	var bend_end := n - int(final_approach) - 160
-	s += 60 # a calm straight start
+	var stack_end := int(float(n) * 0.78)
+	# Hairpins, from the seed: none to a few singles, spread out, or bunched in stacks.
+	var style := rng.randi() % 4
+	var plan := [] # [s, count of hairpins]
+	match style:
+		0: # gentle: one or two single hairpins
+			for i in rng.randi_range(1, 2):
+				plan.append([rng.randf_range(0.15, 0.7), 1])
+		1: # spread out
+			for i in rng.randi_range(3, 5):
+				plan.append([0.1 + 0.6 * (float(i) + rng.randf_range(0.1, 0.9)) / 5.0, 1])
+		2: # bunched: one or two stacks of switchbacks
+			for i in rng.randi_range(1, 2):
+				plan.append([0.12 + 0.45 * float(i) + rng.randf_range(0.0, 0.1), rng.randi_range(3, 6)])
+		_: # a stack and a few singles
+			plan.append([rng.randf_range(0.15, 0.35), rng.randi_range(3, 5)])
+			for i in rng.randi_range(1, 3):
+				plan.append([rng.randf_range(0.45, 0.72), 1])
+	plan.sort_custom(func(a, b): return a[0] < b[0])
+	var s := 60 # a calm straight start
 	while s < bend_end:
-		var kind := rng.randf()
-		if kind < 0.22:
-			var run := rng.randi_range(25, 90)
-			s += run
-			x += sin(theta) * float(run)
+		if not plan.is_empty() and s >= int(plan[0][0] * float(n)) and s < stack_end:
+			var item: Array = plan.pop_front()
+			s = _switchbacks(rng, s, item[1], stack_end)
 			continue
-		var angle := deg_to_rad(rng.randf_range(25.0, 115.0))
+		var kind := rng.randf()
+		if kind < 0.12:
+			var run := rng.randi_range(20, 60)
+			s += run
+			_x += sin(_theta) * float(run)
+			continue
+		var angle := deg_to_rad(rng.randf_range(35.0, 125.0))
 		var dir := 1.0 if rng.randf() < 0.5 else -1.0
 		# Lean back towards the course direction and the middle of the land.
-		var pull := theta + x * 0.0012
+		var pull := _theta + _x * 0.0012
 		if pull > 0.35:
 			dir = -1.0
 		elif pull < -0.35:
 			dir = 1.0
-		angle = minf(angle, MAX_HEADING - dir * theta)
+		angle = minf(angle, MAX_HEADING - dir * _theta)
 		if angle < deg_to_rad(12.0):
 			dir = -dir
-			angle = minf(deg_to_rad(rng.randf_range(25.0, 80.0)), MAX_HEADING - dir * theta)
-		var seg := rng.randf_range(60.0, 210.0)
-		# Tightest radius about 32 m: peak curvature of a sine profile is angle * PI / (2 * seg).
-		seg = maxf(seg, angle * PI * 0.5 * 32.0)
-		var count := mini(int(seg), bend_end - s)
+			angle = minf(deg_to_rad(rng.randf_range(30.0, 90.0)), MAX_HEADING - dir * _theta)
+		var radius := rng.randf_range(24.0, 60.0)
+		var count := mini(int(maxf(angle * PI * 0.5 * radius, 40.0)), bend_end - s)
 		if count < 20:
 			break
-		var peak := dir * angle * PI / (2.0 * float(count))
-		for i in count:
-			var k := peak * sin(PI * (float(i) + 0.5) / float(count))
-			curvatures[s + i] = k
-			theta += k
-			x += sin(theta)
-		s += count
-		if kind > 0.8: # S-bend: straight into the opposite bend
+		s = _bend(s, dir * angle, count)
+		if kind > 0.75: # S-bend: straight into the opposite bend
 			continue
-		s += rng.randi_range(0, 35)
+		s += rng.randi_range(0, 20)
 	# Swing back to the course direction for the final approach.
-	var fix := maxi(int(absf(theta) * PI * 0.5 * 45.0), 120)
+	var fix := maxi(int(absf(_theta) * PI * 0.5 * 45.0), 120)
 	var start := mini(s, n - int(final_approach) - fix)
 	start = maxi(start, 0)
 	for i in range(start, n):
@@ -119,6 +152,52 @@ func _plan_curvature(rng: RandomNumberGenerator, n: int) -> void:
 		if start + i >= n:
 			break
 		curvatures[start + i] = -total * PI / (2.0 * float(fix)) * sin(PI * (float(i) + 0.5) / float(fix))
+	var kept: Array[float] = []
+	for h in hairpins:
+		if h < float(start):
+			kept.append(h)
+	hairpins = kept
+
+
+var _theta := 0.0
+var _x := 0.0
+
+
+## A bend turning by `angle` (radians, + right) over `count` metres, with a smooth (sine)
+## curvature profile. Returns the new s.
+func _bend(s: int, angle: float, count: int) -> int:
+	count = mini(count, curvatures.size() - s)
+	var peak := angle * PI / (2.0 * float(count))
+	for i in count:
+		var k := peak * sin(PI * (float(i) + 0.5) / float(count))
+		curvatures[s + i] = k
+		_theta += k
+		_x += sin(_theta)
+	return s + count
+
+
+## One or more hairpins down a slope: swing out across the slope, then turn back and forth.
+func _switchbacks(rng: RandomNumberGenerator, s: int, count: int, limit: int) -> int:
+	var side := -1.0 if _theta + _x * 0.002 > 0.0 else 1.0
+	var leg_heading := HAIRPIN_HEADING * side
+	# Swing round to run across the slope.
+	var swing := leg_heading - _theta
+	s = _bend(s, swing, int(maxf(absf(swing) * PI * 0.5 * 30.0, 30.0)))
+	for k in count:
+		var leg := rng.randi_range(35, 95)
+		if s + leg + 80 >= limit:
+			break
+		s += leg
+		_x += sin(_theta) * float(leg)
+		# The hairpin: turn back through the downhill direction to run the other way.
+		var radius := rng.randf_range(13.0, 18.0)
+		var turn := -2.0 * _theta
+		var length_m := int(absf(turn) * PI * 0.5 * radius)
+		hairpins.append(float(s) + float(length_m) * 0.5)
+		s = _bend(s, turn, length_m)
+	s += rng.randi_range(30, 70)
+	_x += sin(_theta) * 50.0
+	return s
 
 
 func _integrate(n: int) -> void:
@@ -138,15 +217,19 @@ func _plan_features(rng: RandomNumberGenerator) -> void:
 	var count := 2 if rng.randf() < 0.5 else 3
 	var slots := [0.2, 0.45, 0.68] if count == 3 else [0.3, 0.6]
 	for f: float in slots:
-		var mid := length * (f + rng.randf_range(-0.04, 0.04))
-		var half := rng.randf_range(38.0, 75.0)
-		tunnels.append(Vector2(mid - half, mid + half))
+		# Keep tunnels away from hairpins and the legs between them.
+		for attempt in 30:
+			var mid := length * (f + rng.randf_range(-0.08, 0.08))
+			var half := rng.randf_range(38.0, 75.0)
+			if _clear_of_hairpins(mid - half - 60.0, mid + half + 60.0):
+				tunnels.append(Vector2(mid - half, mid + half))
+				break
 	rock_gates.clear()
 	var tries := 0
 	while rock_gates.size() < 6 and tries < 100:
 		tries += 1
 		var s := rng.randf_range(250.0, length - final_approach - 100.0)
-		if tunnel_ramp(s, 60.0) > 0.0:
+		if tunnel_ramp(s, 60.0) > 0.0 or not _clear_of_hairpins(s - 40.0, s + 40.0):
 			continue
 		var ok := true
 		for g: float in rock_gates:
@@ -156,7 +239,20 @@ func _plan_features(rng: RandomNumberGenerator) -> void:
 			rock_gates.append(s)
 	crests.clear()
 	for i in 5:
-		crests.append(length * (0.1 + 0.15 * float(i)) + rng.randf_range(-60.0, 60.0))
+		var c := length * (0.1 + 0.15 * float(i)) + rng.randf_range(-60.0, 60.0)
+		if _clear_of_hairpins(c - 60.0, c + 60.0):
+			crests.append(c)
+
+
+## True when no hairpin or switchback leg lies between s0 and s1.
+func _clear_of_hairpins(s0: float, s1: float) -> bool:
+	for h in hairpins:
+		if h > s0 - 60.0 and h < s1 + 60.0:
+			return false
+	for i in range(maxi(int(s0), 0), mini(int(s1), headings.size()), 4):
+		if absf(headings[i]) > HAIRPIN_HEADING - 0.08:
+			return false
+	return true
 
 
 func _plan_elevation(rng: RandomNumberGenerator, n: int) -> void:
@@ -171,6 +267,10 @@ func _plan_elevation(rng: RandomNumberGenerator, n: int) -> void:
 		var g := pow(1.0 - 0.75 * s / length, 1.6)
 		g *= 1.0 - 0.93 * smoothstep(length - final_approach - 250.0, length - final_approach + 60.0, s)
 		g *= 0.55 + 0.45 * smoothstep(0.0, 120.0, s)
+		# Flatter through tight turns, as real hairpins are.
+		g *= lerpf(1.0, 0.5, smoothstep(1.0 / 45.0, 1.0 / 16.0, absf(curvatures[i])))
+		# Gentler along switchback legs, so the face they climb down is not a cliff.
+		g *= lerpf(1.0, 0.6, smoothstep(1.2, 1.38, absf(headings[i])))
 		grade[i] = g
 		total += g
 	var scale := (start_elevation - end_elevation) / total
@@ -273,6 +373,16 @@ func x_at_z(z: float) -> float:
 ## x of the valley's centre line at z (the road meanders across it).
 func valley_x_at_z(z: float) -> float:
 	return _lerp_by_z(_vx, z)
+
+
+## 0..1: how much the road around this z is a stack of switchbacks.
+func stack_at_z(z: float) -> float:
+	return _lerp_by_z(_stack, z)
+
+
+## 0..1 at road position s: how much this part of the road is switchbacks.
+func stack_at(s: float) -> float:
+	return _stack[clampi(int(s / STEP), 0, _stack.size() - 1)]
 
 
 func start_z() -> float:

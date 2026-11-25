@@ -3,7 +3,8 @@ extends Node3D
 ##
 ## Command line (after `--`): --seed=N, --autoplay (ride at once, no menu),
 ## --fast=K (K times speed), --quit-on-finish, --shots=DIR (save screenshots along the
-## ride, for testing).
+## ride, for testing), --offroad=F (autoplay steers off onto the grass at F of the way down,
+## to test stepping off), --wide (start with the WIDE camera).
 
 @export var seed := 2026
 ## Your own models for the scenery (leave empty for the placeholders).
@@ -37,6 +38,9 @@ var _shots_dir := ""
 var _shot_marks: Array[float] = []
 var _stage_ms := 0
 var _tour: Array[float] = []
+var _look_drag := Vector2.ZERO
+var _offroad := -1.0
+var _wide := false
 
 
 func _ready() -> void:
@@ -47,6 +51,10 @@ func _ready() -> void:
 			_autoplay = true
 		elif arg.begins_with("--fast="):
 			Engine.time_scale = float(arg.get_slice("=", 1))
+		elif arg.begins_with("--offroad="):
+			_offroad = float(arg.get_slice("=", 1))
+		elif arg == "--wide":
+			_wide = true
 		elif arg == "--quit-on-finish":
 			_quit_on_finish = true
 		elif arg.begins_with("--tour="):
@@ -64,6 +72,8 @@ func _ready() -> void:
 	_rider.name = "Rider"
 	add_child(_rider)
 	_rider.finished.connect(_on_finished)
+	_rider.stepped_off.connect(func() -> void: print("[Rider] stepped off onto the grass at %.0f%%" % [100.0 * _rider.s / _rider.course.length]))
+	_rider.hopped_on.connect(func() -> void: print("[Rider] hopped back on"))
 	_camera = ChaseCamera.new()
 	_camera.name = "ChaseCamera"
 	_camera.rider = _rider
@@ -150,6 +160,9 @@ func _place_sun() -> void:
 func _build(p_seed: int) -> void:
 	state = State.LOADING
 	seed = p_seed
+	# Cover the screen while the world is built, so it is never seen going together.
+	_hud.show_cover(true)
+	_world.visible = false
 	for c in _world.get_children():
 		c.queue_free()
 	await get_tree().process_frame
@@ -161,6 +174,12 @@ func _build(p_seed: int) -> void:
 	land = Land.new(course)
 	field = WorldField.new(course, land, 320.0)
 	_log("road %.0f m, %d tunnels, grid %dx%d" % [course.length, course.tunnels.size(), field.nx, field.nz])
+	var marks := []
+	for h in course.hairpins:
+		marks.append("hairpin %.3f" % (h / course.length))
+	for tn in course.tunnels:
+		marks.append("tunnel %.3f-%.3f" % [tn.x / course.length, tn.y / course.length])
+	print("[Downhill] ", ", ".join(marks))
 	await field.build(get_tree(), _progress)
 	_log("land shaped")
 	var terrain := Terrain.new()
@@ -180,6 +199,7 @@ func _build(p_seed: int) -> void:
 	road.tube_material = _mats.tube
 	_world.add_child(road)
 	road.build(course, field)
+	_rider.rails = road.rails
 	_log("road built")
 	_progress("Planting trees and building cottages", 0, 1)
 	await get_tree().process_frame
@@ -214,7 +234,16 @@ func _build(p_seed: int) -> void:
 	clouds.build(seed, Vector3(mid.x, 0.0, mid.z), Vector3(0, 0, -1))
 	_log("town and sky done")
 	_rider.setup(course, _toon_shader)
+	_camera.field = field
+	if _wide:
+		_camera.style = ChaseCamera.Style.WIDE
 	_camera.snap()
+	_world.visible = true
+	# Let a couple of frames draw (and the camera settle) under the cover, then lift it.
+	for i in 3:
+		_camera.follow(0.1)
+		await get_tree().process_frame
+	_hud.show_cover(false)
 	_built_seed = seed
 	_hud.hide_loading()
 	print("[Downhill] seed %d ready in %.1f s" % [seed, (Time.get_ticks_msec() - t0) / 1000.0])
@@ -271,6 +300,12 @@ func _on_town_moved(from_extra: float, to_extra: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Looking around while off the board: drag with any mouse button, or a finger.
+	if _rider != null and _rider.mode == Rider.Mode.OFF:
+		if event is InputEventMouseMotion and event.button_mask != 0:
+			_look_drag += event.relative * 0.005
+		elif event is InputEventScreenDrag:
+			_look_drag += event.relative * 0.006
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	match event.keycode:
@@ -280,6 +315,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_audio.set_muted(not _audio.muted)
 		KEY_B:
 			_blur_on = not _blur_on
+		KEY_C:
+			_camera.style = ChaseCamera.Style.WIDE if _camera.style == ChaseCamera.Style.CLOSE else ChaseCamera.Style.CLOSE
+			_hud.toast("Camera: %s" % ("wide in tight bends" if _camera.style == ChaseCamera.Style.WIDE else "close"))
 		KEY_R:
 			if state != State.LOADING:
 				_on_ride_requested(seed)
@@ -299,14 +337,31 @@ func _process(delta: float) -> void:
 	if state == State.RIDING:
 		var lean := Input.get_axis("lean_left", "lean_right") + _hud.touch_lean
 		var brake := Input.get_action_strength("brake") + _hud.touch_brake
+		var push := Input.get_action_strength("push") + _hud.touch_push
 		if _autoplay:
 			lean = 0.0
 			brake = 0.0
+			push = 1.0 if _rider.speed < 3.0 else 0.0
+			if _offroad >= 0.0 and _rider.s > _offroad * course.length:
+				lean = 1.0 # wander out onto the grass, then ride on as normal
+				push = 0.0
+			if _rider.mode == Rider.Mode.OFF:
+				_offroad = -1.0
+				push = 1.0 if _rider.off_time > 4.0 else 0.0
+		if _rider.mode == Rider.Mode.OFF:
+			# Off the board: lean keys and drags look around instead.
+			_camera.look_yaw += lean * 1.4 * delta
+			_camera.look_yaw += _look_drag.x
+			_camera.look_pitch -= _look_drag.y
+			lean = 0.0
+		_look_drag = Vector2.ZERO
 		_rider.input_lean = clampf(lean, -1.0, 1.0)
 		_rider.input_brake = clampf(brake, 0.0, 1.0)
+		_rider.input_push = clampf(push, 0.0, 1.0)
 	else:
 		_rider.input_lean = 0.0
 		_rider.input_brake = 0.0
+		_rider.input_push = 0.0
 	# Small fixed steps keep the ride the same at any frame rate or --fast speed.
 	var left := delta
 	while left > 0.0:
@@ -322,6 +377,15 @@ func _process(delta: float) -> void:
 	var blur := clampf((_rider.speed - 7.0) / 10.0, 0.0, 1.0) if _blur_on and state == State.RIDING else 0.0
 	_hud.set_blur(blur)
 	_hud.set_corner("%d km/h" % int(_rider.speed * 3.6) if state == State.RIDING else "")
+	var hint := ""
+	if state == State.RIDING:
+		if _rider.mode == Rider.Mode.OFF:
+			hint = "Enjoy the view. Look around with A / D or drag. W hops back on."
+		elif _rider.speed < 0.5:
+			hint = "W to push off"
+		elif _rider.on_grass > 0.3:
+			hint = "On the grass: keep going out to stop and step off"
+	_hud.set_hint(hint)
 	if _hud.debug_visible:
 		_hud.set_debug("seed %d   %.0f / %.0f m (%.0f%%)   %d:%02d\ntown: %s, %.0f m beyond true place (target %.0f), moved %d times%s\nfps %d" % [
 			seed, _rider.s, course.length, 100.0 * _rider.s / course.length,

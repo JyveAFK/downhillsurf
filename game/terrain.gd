@@ -116,7 +116,7 @@ func _near_chunk(cx: int, cz: int, step: int) -> Array:
 			var dirt := 1.0 - smoothstep(hw + 0.6, hw + WorldField.SHOULDER + 1.2, rd)
 			var sand := 1.0 - smoothstep(1.5, 5.0, f.height[k])
 			colors[v] = Color(cut, _land.forest(x, z) * (1.0 - dirt), sand, dirt)
-			if rd < hw + 1.6 and _course.in_tunnel(f.road_s[k], -3.0):
+			if rd < hw + 1.6 and _course.in_tunnel(f.road_s[k], -1.5):
 				holes[v] = 1
 	var origin := Vector3(f.origin.x + float(jx0) * WorldField.RES, 0.0, f.origin.y + float(jz0) * WorldField.RES)
 	return _mesh_arrays(origin, g, res, heights, normals, colors, holes, 10.0)

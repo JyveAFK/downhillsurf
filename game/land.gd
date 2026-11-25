@@ -70,8 +70,13 @@ func row(z: float) -> PackedFloat32Array:
 	else:
 		slope = course.height_at_z(z)
 	var through := 1.0 - smoothstep(_end_z + 700.0, _end_z + 150.0, z) * 0.75 # calmer near the end
-	var tilt := clampf(_tilt.get_noise_1d(z) * 1.6, -1.0, 1.0) * 0.42 * through
-	return PackedFloat32Array([slope, course.x_at_z(z), through, tilt, z, course.valley_x_at_z(z)])
+	var stack := course.stack_at_z(z)
+	var tilt := clampf(_tilt.get_noise_1d(z) * 1.6, -1.0, 1.0) * 0.42 * through * (1.0 - stack)
+	var vx := course.valley_x_at_z(z)
+	# Across a stack of switchbacks the road's x jumps about from one z to the next, so measure
+	# from the valley's line there instead: the stack sits on one smooth, steep face.
+	var road_x := lerpf(course.x_at_z(z), vx, stack)
+	return PackedFloat32Array([slope, road_x, through, tilt, z, vx, stack])
 
 
 func height(x: float, z: float) -> float:
@@ -85,6 +90,7 @@ func height_in_row(x: float, r: PackedFloat32Array) -> float:
 	var hills := settings.height(x, z) - 28.0
 	var amp := lerpf(0.28, 1.0, smoothstep(60.0, 800.0, side)) * r[2]
 	amp *= lerpf(0.6, 1.0, smoothstep(400.0, 1400.0, absf(x - r[5])))
+	amp *= 1.0 - 0.6 * r[6] * (1.0 - smoothstep(150.0, 500.0, side))
 	var h := r[0] + hills * amp
 	# Side tilt (a wall one side, a drop the other) and the valley's ridges are measured
 	# from the valley's line, so the view straight down the valley to the sea stays open.

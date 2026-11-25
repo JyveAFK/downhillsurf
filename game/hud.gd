@@ -8,6 +8,7 @@ signal new_seed_requested
 var blur: ColorRect
 var touch_lean := 0.0
 var touch_brake := 0.0
+var touch_push := 0.0
 var debug_visible := false
 
 var _menu: PanelContainer
@@ -20,7 +21,11 @@ var _finish_label: Label
 var _corner: Label
 var _debug: Label
 var _touch_hint: Control
-var _touches := {} # index -> x fraction
+var _touches := {} # index -> Vector2 screen fraction
+var _cover: ColorRect
+var _hint: Label
+var _toast: Label
+var _toast_time := 0.0
 
 
 func _ready() -> void:
@@ -77,7 +82,7 @@ func _ready() -> void:
 	go.custom_minimum_size = Vector2(0, 56)
 	go.pressed.connect(func(): ride_requested.emit(int(_seed_box.value)))
 	mv.add_child(go)
-	mv.add_child(_text("Lean: A / D or arrows    Brake: S, Down or Space\nPhone: touch left or right to lean, middle to brake\nR restart · N new seed · M mute · B blur · F3 info · Esc menu", 16))
+	mv.add_child(_text("Lean: A / D or Left / Right    Brake: S, Down or Space\nW or Up: push off when slow, tuck when rolling\nRun out onto the grass to stop and step off; W hops back on\nPhone: touch left / right to lean, middle low to brake, middle high to push\nC camera · R restart · N new seed · M mute · B blur · F3 info · Esc menu", 16))
 
 	_loading = VBoxContainer.new()
 	_loading.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -108,6 +113,36 @@ func _ready() -> void:
 	other.pressed.connect(func(): new_seed_requested.emit())
 	fv.add_child(other)
 	_finish.visible = false
+
+	_hint = Label.new()
+	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_hint.position.y -= 70
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.add_theme_font_size_override("font_size", 22)
+	_hint.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+	root.add_child(_hint)
+	_toast = Label.new()
+	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_toast.position.y += 24
+	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast.add_theme_font_size_override("font_size", 22)
+	_toast.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+	root.add_child(_toast)
+
+	# A sky-coloured cover over everything while a world is being built.
+	_cover = ColorRect.new()
+	_cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cover.color = Color(0.45, 0.66, 0.9)
+	_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cover_title := _title("Downhill Surf")
+	cover_title.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	cover_title.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	cover_title.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_cover.add_child(cover_title)
+	root.add_child(_cover)
+	root.move_child(_cover, _loading.get_index())
 
 	_touch_hint = Control.new()
 	_touch_hint.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -190,6 +225,26 @@ func set_debug(text: String) -> void:
 	_debug.text = text
 
 
+func show_cover(on: bool) -> void:
+	_cover.visible = on
+
+
+func set_hint(text: String) -> void:
+	_hint.text = text
+
+
+func toast(text: String) -> void:
+	_toast.text = text
+	_toast.modulate.a = 1.0
+	_toast_time = 2.5
+
+
+func _process(delta: float) -> void:
+	if _toast_time > 0.0:
+		_toast_time -= delta
+		_toast.modulate.a = clampf(_toast_time, 0.0, 1.0)
+
+
 func set_blur(amount: float) -> void:
 	(blur.material as ShaderMaterial).set_shader_parameter("strength", amount)
 	blur.visible = amount > 0.01
@@ -201,12 +256,12 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		_touch_hint.visible = true
 		if event.pressed:
-			_touches[event.index] = event.position.x / get_viewport().get_visible_rect().size.x
+			_touches[event.index] = event.position / get_viewport().get_visible_rect().size
 		else:
 			_touches.erase(event.index)
 		_update_touch()
 	elif event is InputEventScreenDrag:
-		_touches[event.index] = event.position.x / get_viewport().get_visible_rect().size.x
+		_touches[event.index] = event.position / get_viewport().get_visible_rect().size
 		_update_touch()
 
 
@@ -214,15 +269,19 @@ func _update_touch() -> void:
 	var left := false
 	var right := false
 	var mid := false
-	for x in _touches.values():
-		if x < 0.33:
+	var top := false
+	for p: Vector2 in _touches.values():
+		if p.x < 0.33:
 			left = true
-		elif x > 0.67:
+		elif p.x > 0.67:
 			right = true
+		elif p.y < 0.55:
+			top = true
 		else:
 			mid = true
 	touch_lean = (1.0 if right else 0.0) - (1.0 if left else 0.0)
 	touch_brake = 1.0 if mid or (left and right) else 0.0
+	touch_push = 1.0 if top else 0.0
 	if left and right:
 		touch_lean = 0.0
 	_touch_hint.queue_redraw()
@@ -234,3 +293,4 @@ func _draw_touch_hint() -> void:
 	_touch_hint.draw_circle(Vector2(size.x * 0.12, size.y * 0.8), 60.0, c)
 	_touch_hint.draw_circle(Vector2(size.x * 0.88, size.y * 0.8), 60.0, c)
 	_touch_hint.draw_circle(Vector2(size.x * 0.5, size.y * 0.88), 44.0, c)
+	_touch_hint.draw_circle(Vector2(size.x * 0.5, size.y * 0.3), 44.0, c)

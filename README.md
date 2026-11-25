@@ -11,14 +11,33 @@ Open the project in Godot 4.5 and press Play (`game/main.tscn`).
 | Control | Keyboard / pad | Touch |
 | --- | --- | --- |
 | Lean | A / D, arrow keys, left stick | hold the left or right third of the screen |
-| Brake | S, Down, Space, pad A / right trigger | hold the middle, or both sides |
+| Brake | S, Down, Space, pad A / right trigger | hold the lower middle, or both sides |
+| Push off (slow) / tuck (fast) | W, Up, pad X | hold the upper middle |
+| Camera style for hairpins: close / wide | C | |
 | Restart / new seed | R / N | |
 | Mute / speed blur / info | M / B / F3 | |
 | Menu | Esc | |
 
 Letting go of the controls still rides the road: the rider leans into bends by themselves
-(`assist` on `Rider`), so leaning only moves your line across the road. A hands-off run
-takes about six minutes.
+(`assist` on `Rider`), and eases off a little before hairpins. A hands-off run takes about
+six to seven minutes.
+
+W does one thing depending on speed: when slow or stopped it pushes (a kick of the foot,
+then the foot comes back); when rolling it tucks down for less drag and more speed.
+
+The white edge line is not a wall. Go wide (or take a hairpin too fast) and the board runs
+onto the grass, which drags it down, harder the further out you go. Keep going out and you
+roll to a stop, step off and stand, then sit, to enjoy the view: A / D or a drag looks
+around (it starts looking back up the road). W hops back on and pushes off. Guardrails and
+tunnel walls still stop you.
+
+## Hairpins
+
+Each seed picks its own plan: a single hairpin or two, several spread out, or stacks of
+three to six switchbacks down one face of a hill, placed where the land suits. Tunnels,
+rock passes and crests keep clear of them. The town shows briefly as you swing round a
+hairpin, then is lost again; trees along the face hide the leg of road below you until you
+turn the corner.
 
 ## The run is a seed
 
@@ -44,7 +63,7 @@ hidden, and how often it has moved.
 
 | File | What it does |
 | --- | --- |
-| `game/course.gd` | The road from the seed: bends (a smooth curvature profile, tightest radius about 32 m), the descent (steeper at first, gentler later, so from high up you see over the lower land), crests, tunnels, rock passes. |
+| `game/course.gd` | The road from the seed: bends (a smooth curvature profile) and hairpins (radius 13 to 18 m), the descent (steeper at first, gentler later, so from high up you see over the lower land), crests, tunnels, rock passes. |
 | `game/land.gd` | The land before the road is cut in. Hills come from NoiseTerrain's height recipe (below). |
 | `game/world_field.gd` | A 4 m height grid around the road with the road carved in: flat road and shoulders, cuttings into hills on the uphill side, embankments and drops on the downhill side, and a hill over each tunnel. Built on worker threads. |
 | `game/terrain.gd` | Ground meshes: 4 m triangles near the road, 16 m further out, 64 m to the horizon, with skirts between levels. |
@@ -85,6 +104,10 @@ placeholders. Trees, bushes, grass and rocks should be about 1 unit tall with th
 the origin; cottages and town houses are used at real size, front facing +Z. The PropSet
 also has tree and grass density sliders.
 
+Tunnel portals are placeholder concrete for now. The tube runs `Road.PORTAL_OUT` metres
+out past each end of the hill, and the portal stands there; a model of your own could
+replace the portal boxes later (not wired up yet).
+
 ## Look and feel settings
 
 - Sky, ambient light, fog, glow and colour: the `WorldEnvironment` node in `game/main.tscn`.
@@ -109,7 +132,9 @@ has no threads, the world is built on the main thread a few milliseconds per fra
 
 Command-line options (after `--`): `--seed=N`, `--autoplay` (ride hands-off with no menu),
 `--fast=K` (K times speed), `--quit-on-finish`, `--tour=0.1,0.5,0.9` with `--shots=DIR`
-(save stills at those points of the run and quit).
+(save stills at those points of the run and quit), `--wide` (start with the wide camera),
+`--offroad=0.3` (autoplay steers off onto the grass at 30% of the run, to test stepping off
+and hopping back on). A run prints where its hairpins and tunnels fall.
 
 ```sh
 # A whole ride, headless, at 30x speed: prints the ride time and how often the town moved.
