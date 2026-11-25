@@ -16,6 +16,9 @@ func _init() -> void:
 	var field := WorldField.new(course, land, 320.0)
 	await field.build(self, func(_l, _d, _t): pass)
 	var res := 16.0
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--res="):
+			res = float(arg.get_slice("=", 1))
 	var w := 640
 	var h := 640
 	var cx := course.points[course.last_index()].x * 0.5

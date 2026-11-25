@@ -150,6 +150,11 @@ func land_height(x: float, z: float) -> float:
 		# Green hills rising behind the town, in a few rounded peaks.
 		var rise := (q - 420.0) * 0.55 * (0.8 + 0.2 * sin(z / 140.0 + q / 95.0) + 0.25 * sin(z / 330.0 - 1.3))
 		h = 57.9 + 480.0 * tanh(rise / 480.0)
+	# Let the hills slope away to nothing at the near and inland edges, so wherever the town is
+	# moved, its land ends in a low shore and never as a cliff hanging over the sea.
+	if h > 3.0:
+		var fade := (1.0 - smoothstep(-420.0, 80.0, z)) * smoothstep(-1700.0, -1350.0, x)
+		h = 3.0 + (h - 3.0) * fade
 	# Tuck the near edge under the real land behind the road's end.
 	h -= smoothstep(-20.0, 60.0, z) * 40.0
 	return h
@@ -183,6 +188,29 @@ func _build_land(material: Material) -> void:
 		for i in nx - 1:
 			var a := j * nx + i
 			idx.append_array([a, a + 1, a + nx, a + 1, a + nx + 1, a + nx])
+	# Skirts: walls of ground hanging from every edge down below the sea floor, so the
+	# town's land never shows a gap in the air against the real land, wherever it is moved.
+	var rim := []
+	for i in nx:
+		rim.append(i) # far edge (z0)
+	for j in range(1, nz):
+		rim.append(j * nx + nx - 1) # seaward edge (x1)
+	for i in range(nx - 2, -1, -1):
+		rim.append((nz - 1) * nx + i) # near edge (z1)
+	for j in range(nz - 2, -1, -1):
+		rim.append(j * nx) # inland edge (x0)
+	var base := verts.size()
+	for k: int in rim:
+		var v := verts[k]
+		verts.append(Vector3(v.x, -60.0, v.z))
+		norms.append(norms[k])
+		cols.append(cols[k])
+	for k in rim.size() - 1:
+		var a: int = rim[k]
+		var b: int = rim[k + 1]
+		var c := base + k
+		var d := base + k + 1
+		idx.append_array([a, c, b, b, c, d]) # outward only: unseen from inside the bay
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
