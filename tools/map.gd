@@ -3,15 +3,15 @@ extends SceneTree
 ## checking the layout. Usage: godot --headless -s tools/map.gd -- --seed=N --out=path.png
 
 func _init() -> void:
-	var seed := 2026
+	var map_seed := 2026
 	var out := "user://map.png"
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="):
-			seed = int(arg.get_slice("=", 1))
+			map_seed = int(arg.get_slice("=", 1))
 		elif arg.begins_with("--out="):
 			out = arg.get_slice("=", 1)
 	var course := Course.new()
-	course.generate(seed)
+	course.generate(map_seed)
 	var land := Land.new(course)
 	var field := WorldField.new(course, land, 320.0)
 	await field.build(self, func(_l, _d, _t): pass)

@@ -45,7 +45,7 @@ var _rng := RandomNumberGenerator.new()
 func build(p_course: Course, p_field: WorldField, terrain_mat: Material, toon_mat: Material, foliage_mat: Material, road_mat: Material, props: PropSet) -> void:
 	course = p_course
 	field = p_field
-	_rng.seed = hash(course.seed * 7777 + 3)
+	_rng.seed = hash(course.run_seed * 7777 + 3)
 	var end := course.points[course.last_index()]
 	true_origin = Vector3(end.x, 0.0, end.z)
 	_build_land(terrain_mat)
@@ -290,6 +290,26 @@ func _build_promenade(material: Material) -> void:
 	add_child(mi)
 
 
+## Where the seafront lamps stand (local to the town): on the sea side of the promenade,
+## facing the road (which is on each lamp's +X side).
+func lamp_spots() -> Array[Transform3D]:
+	var out: Array[Transform3D] = []
+	var w := course.half_width + 0.35 + Road.VERGE_WIDTH + 0.6
+	var y := promenade_height()
+	var z := -30.0
+	while z > -1380.0:
+		var p := Vector3(_promenade_x(z), y, z)
+		var nxt := Vector3(_promenade_x(z - 4.0), y, z - 4.0)
+		var fwd := (nxt - p).normalized()
+		var r := Vector3(-fwd.z, 0.0, fwd.x)
+		var foot := p + r * w
+		foot.y = minf(land_height(foot.x, foot.z), y) - 0.05
+		var x := -r
+		out.append(Transform3D(Basis(x, Vector3.UP, x.cross(Vector3.UP)), foot))
+		z -= 30.0
+	return out
+
+
 ## Surface height of the seafront road: level with the end of the main road.
 func promenade_height() -> float:
 	return course.points[course.last_index()].y + 0.04
@@ -322,10 +342,14 @@ func inland_distance(world: Vector3) -> float:
 
 func _build_buildings(material: Material, props: PropSet) -> void:
 	var custom: Array[Mesh] = []
+	var scenes: Array[PackedScene] = []
 	if props != null:
 		for m in props.town_houses:
 			if m != null:
 				custom.append(m)
+		for sc in props.town_house_scenes:
+			if sc != null:
+				scenes.append(sc)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var count := 0
@@ -347,18 +371,27 @@ func _build_buildings(material: Material, props: PropSet) -> void:
 			var yaw := atan2(-tangent.z, tangent.x) + PI * 0.5 + _rng.randf_range(-0.2, 0.2)
 			var xf := Transform3D(Basis(Vector3.UP, yaw), Vector3(x, y - 0.4, zz))
 			var wall: Color = Placeholders.WALLS[_rng.randi() % Placeholders.WALLS.size()]
-			if not custom.is_empty():
-				var mi := MeshInstance3D.new()
-				mi.mesh = custom[_rng.randi() % custom.size()]
-				mi.transform = xf
-				add_child(mi)
+			if not custom.is_empty() or not scenes.is_empty():
+				var pick := _rng.randi() % (custom.size() + scenes.size())
+				if pick < custom.size():
+					var mi := MeshInstance3D.new()
+					mi.mesh = custom[pick]
+					mi.transform = xf
+					add_child(mi)
+				else:
+					var inst := scenes[pick - custom.size()].instantiate()
+					if inst is Node3D:
+						(inst as Node3D).transform = xf
+						add_child(inst)
+					else:
+						inst.free()
 			elif q < 110.0 and _rng.randf() < 0.45:
 				var size := Vector3(_rng.randf_range(14.0, 26.0), _rng.randf_range(9.0, 19.0), _rng.randf_range(10.0, 14.0))
 				Placeholders.block(st, xf, size, wall, Color(0.85, 0.85, 0.82))
 			else:
 				var size := Vector3(_rng.randf_range(7.0, 11.0), _rng.randf_range(4.0, 7.5), _rng.randf_range(6.0, 9.0))
 				var roof: Color = Placeholders.ROOFS[_rng.randi() % Placeholders.ROOFS.size()]
-				Placeholders.house(st, xf, size, _rng.randf_range(2.0, 3.2), wall, roof, false)
+				Placeholders.house(st, xf, size, _rng.randf_range(2.0, 3.2), wall, roof, true)
 			count += 1
 			q += _rng.randf_range(16.0, 28.0)
 		z -= _rng.randf_range(18.0, 26.0)
@@ -387,7 +420,7 @@ func _build_buildings(material: Material, props: PropSet) -> void:
 
 
 func _build_trees(material: Material) -> void:
-	var meshes := [Placeholders.broadleaf(course.seed + 101), Placeholders.conifer()]
+	var meshes := [Placeholders.broadleaf(course.run_seed + 101), Placeholders.conifer()]
 	for k in 2:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D

@@ -120,9 +120,9 @@ static func conifer() -> ArrayMesh:
 	return _finish(st)
 
 
-static func broadleaf(seed: int) -> ArrayMesh:
+static func broadleaf(p_seed: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = seed
+	rng.seed = p_seed
 	var st := _begin()
 	var bark := Color(0.42, 0.3, 0.2)
 	cone(st, Vector3.ZERO, 0.05, 0.035, 0.5, 6, bark, bark)
@@ -135,9 +135,9 @@ static func broadleaf(seed: int) -> ArrayMesh:
 	return _finish(st)
 
 
-static func bush(seed: int) -> ArrayMesh:
+static func bush(p_seed: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = seed
+	rng.seed = p_seed
 	var st := _begin()
 	var top := Color(0.4, 0.66, 0.24)
 	var bottom := Color(0.14, 0.38, 0.15)
@@ -181,9 +181,9 @@ static func flower_tuft() -> ArrayMesh:
 	return _finish(st)
 
 
-static func rock(seed: int) -> ArrayMesh:
+static func rock(p_seed: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = seed
+	rng.seed = p_seed
 	var st := _begin()
 	# A squashed, faceted lump: random radial push on a low sphere, flat shaded.
 	var rings := 5
@@ -224,9 +224,9 @@ const ROOFS := [Color(0.78, 0.27, 0.2), Color(0.2, 0.42, 0.62), Color(0.85, 0.5,
 
 
 ## A cottage about 7 x 5 m with a pitched roof, door, windows and chimney. Front faces +z.
-static func cottage(seed: int) -> ArrayMesh:
+static func cottage(p_seed: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = seed
+	rng.seed = p_seed
 	var st := _begin()
 	var w := rng.randf_range(5.5, 8.0)
 	var d := rng.randf_range(4.5, 6.0)
@@ -262,7 +262,7 @@ static func house(st: SurfaceTool, xf: Transform3D, size: Vector3, roof_h: float
 	tri(st, xf, Vector3(-gx, y0, gz), Vector3(-gx, y1 - 0.1, 0), Vector3(-gx, y0, -gz), wall)
 	if not details:
 		return
-	var glass := Color(0.32, 0.45, 0.6)
+	var glass := Color(0.32, 0.45, 0.6, 0.5) # alpha 0.5: a window (lit at night)
 	var door := Color(0.45, 0.3, 0.22)
 	box(st, xf * Transform3D(Basis(), Vector3(-w * 0.15, 1.0, d * 0.5 + 0.03)), Vector3(0.95, 2.0, 0.08), door)
 	for wx in [w * 0.22, -w * 0.38]:
@@ -279,8 +279,8 @@ static func block(st: SurfaceTool, xf: Transform3D, size: Vector3, wall: Color, 
 	var floors := int(size.y / 3.2)
 	for f in floors:
 		var y := 1.8 + float(f) * 3.2
-		box(st, xf * Transform3D(Basis(), Vector3(0, y, size.z * 0.5 + 0.05)), Vector3(size.x * 0.85, 1.1, 0.1), Color(0.35, 0.5, 0.65))
-		box(st, xf * Transform3D(Basis(), Vector3(0, y, -size.z * 0.5 - 0.05)), Vector3(size.x * 0.85, 1.1, 0.1), Color(0.35, 0.5, 0.65))
+		box(st, xf * Transform3D(Basis(), Vector3(0, y, size.z * 0.5 + 0.05)), Vector3(size.x * 0.85, 1.1, 0.1), Color(0.35, 0.5, 0.65, 0.5))
+		box(st, xf * Transform3D(Basis(), Vector3(0, y, -size.z * 0.5 - 0.05)), Vector3(size.x * 0.85, 1.1, 0.1), Color(0.35, 0.5, 0.65, 0.5))
 
 
 static func lighthouse() -> ArrayMesh:
@@ -291,6 +291,6 @@ static func lighthouse() -> ArrayMesh:
 	cone(st, Vector3(0, 8, 0), 2.2, 1.8, 6.0, 12, red, red)
 	cone(st, Vector3(0, 14, 0), 1.8, 1.6, 5.0, 12, white, white)
 	cone(st, Vector3(0, 19, 0), 2.4, 2.4, 0.5, 12, red, red)
-	cone(st, Vector3(0, 19.5, 0), 1.4, 1.4, 2.0, 12, Color(1.0, 0.95, 0.6), Color(1.0, 0.95, 0.6))
+	cone(st, Vector3(0, 19.5, 0), 1.4, 1.4, 2.0, 12, Color(1.0, 0.95, 0.6, 0.5), Color(1.0, 0.95, 0.6, 0.5))
 	cone(st, Vector3(0, 21.5, 0), 1.9, 0.0, 1.8, 12, red, red)
 	return _finish(st)

@@ -1,0 +1,175 @@
+extends Node
+## Settings that last between sessions (volumes, controls, camera, look), saved to
+## user://settings.cfg, and the choices for the next ride (seed, mountain, path, time of
+## day), which the title screen sets and Main reads. Registered as the GameSettings autoload.
+
+signal changed
+
+enum Mountain { TOWERING, LONG, STEEP }
+enum PathWidth { THIN, MEDIUM, WIDE }
+enum TimeOfDay { MORNING, AFTERNOON, MAGIC_HOUR, NIGHT, SUNSET_RIDE }
+enum Detail { LOW, MEDIUM, HIGH }
+
+const MOUNTAIN_NAMES := ["Towering", "Long", "Steep"]
+const PATH_NAMES := ["Thin path", "Medium road", "Wide road"]
+const TIME_NAMES := ["Morning", "Afternoon", "Magic hour", "Moonlit night", "Sunset ride"]
+const CAMERA_NAMES := ["Close", "Wide in hairpins", "Very close"]
+const DETAIL_NAMES := ["Low", "Medium", "High"]
+## Actions the player can rebind, with their names on the options screen.
+const ACTIONS := {
+	"lean_left": "Lean left", "lean_right": "Lean right", "brake": "Brake",
+	"push": "Push off / tuck", "camera": "Change camera", "pause": "Menu",
+}
+const BUSES := ["Music", "Wind", "Surf"]
+const PATH := "user://settings.cfg"
+
+# --- Kept between sessions ---
+var volume := {"Master": 0.9, "Music": 0.7, "Wind": 0.8, "Surf": 0.8}
+var camera_style := 0
+var speed_blur := true
+var detail: int = Detail.MEDIUM
+var fullscreen := false
+
+# --- The next ride ---
+var ride_seed := 2026
+var mountain: int = Mountain.TOWERING
+var path_width: int = PathWidth.WIDE
+var time_of_day: int = TimeOfDay.AFTERNOON
+
+var _default_events := {}
+
+
+func _ready() -> void:
+	_add_action("camera", [KEY_C], [JOY_BUTTON_Y])
+	_add_action("pause", [KEY_ESCAPE], [JOY_BUTTON_START])
+	for a in ACTIONS:
+		_default_events[a] = InputMap.action_get_events(a).duplicate()
+	_make_buses()
+	load_settings()
+	apply()
+
+
+## Tree and grass amount for the detail setting.
+func detail_factor() -> float:
+	return [0.5, 1.0, 1.35][detail]
+
+
+func apply() -> void:
+	for bus: String in volume:
+		var i := AudioServer.get_bus_index(bus)
+		if i >= 0:
+			var v: float = volume[bus]
+			AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.0001)))
+			AudioServer.set_bus_mute(i, v <= 0.001)
+	if not OS.has_feature("web") and DisplayServer.get_name() != "headless":
+		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+		if DisplayServer.window_get_mode() != want:
+			DisplayServer.window_set_mode(want)
+	changed.emit()
+
+
+func save_settings() -> void:
+	var cf := ConfigFile.new()
+	for bus: String in volume:
+		cf.set_value("volume", bus, volume[bus])
+	cf.set_value("view", "camera_style", camera_style)
+	cf.set_value("view", "speed_blur", speed_blur)
+	cf.set_value("view", "detail", detail)
+	cf.set_value("view", "fullscreen", fullscreen)
+	cf.set_value("ride", "seed", ride_seed)
+	cf.set_value("ride", "mountain", mountain)
+	cf.set_value("ride", "path_width", path_width)
+	cf.set_value("ride", "time_of_day", time_of_day)
+	for a in ACTIONS:
+		cf.set_value("controls", a, InputMap.action_get_events(a))
+	cf.save(PATH)
+
+
+func load_settings() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(PATH) != OK:
+		return
+	for bus: String in volume:
+		volume[bus] = float(cf.get_value("volume", bus, volume[bus]))
+	camera_style = int(cf.get_value("view", "camera_style", camera_style))
+	speed_blur = bool(cf.get_value("view", "speed_blur", speed_blur))
+	detail = int(cf.get_value("view", "detail", detail))
+	fullscreen = bool(cf.get_value("view", "fullscreen", fullscreen))
+	ride_seed = int(cf.get_value("ride", "seed", ride_seed))
+	mountain = int(cf.get_value("ride", "mountain", mountain))
+	path_width = int(cf.get_value("ride", "path_width", path_width))
+	time_of_day = int(cf.get_value("ride", "time_of_day", time_of_day))
+	for a in ACTIONS:
+		var events = cf.get_value("controls", a, null)
+		if events is Array and not events.is_empty():
+			InputMap.action_erase_events(a)
+			for e in events:
+				if e is InputEvent:
+					InputMap.action_add_event(a, e)
+
+
+## Replace the keyboard (or pad) binding of an action with `event`, keeping the other kind.
+func rebind(action: String, event: InputEvent) -> void:
+	var pad := event is InputEventJoypadButton or event is InputEventJoypadMotion
+	for e in InputMap.action_get_events(action):
+		var e_pad := e is InputEventJoypadButton or e is InputEventJoypadMotion
+		if e_pad == pad:
+			InputMap.action_erase_event(action, e)
+	InputMap.action_add_event(action, event)
+
+
+func reset_controls() -> void:
+	for a in ACTIONS:
+		InputMap.action_erase_events(a)
+		for e in _default_events[a]:
+			InputMap.action_add_event(a, e)
+
+
+## Readable names of an action's bindings, e.g. "A, Left, Pad stick".
+func binding_text(action: String) -> String:
+	var parts := []
+	for e in InputMap.action_get_events(action):
+		if e is InputEventKey:
+			var code: int = e.physical_keycode if e.physical_keycode != 0 else e.keycode
+			parts.append(OS.get_keycode_string(code))
+		elif e is InputEventJoypadButton:
+			var names := {0: "A", 1: "B", 2: "X", 3: "Y", 4: "Back", 5: "Guide", 6: "Start", 7: "L3", 8: "R3", 9: "LB", 10: "RB", 11: "Up", 12: "Down", 13: "Left", 14: "Right"}
+			parts.append("Pad %s" % names.get(e.button_index, str(e.button_index)))
+		elif e is InputEventJoypadMotion:
+			parts.append("Pad trigger" if e.axis >= 4 else "Pad stick")
+	return ", ".join(parts)
+
+
+func _add_action(action: String, keys: Array, buttons: Array) -> void:
+	if InputMap.has_action(action):
+		return
+	InputMap.add_action(action, 0.2)
+	for k: int in keys:
+		var e := InputEventKey.new()
+		e.physical_keycode = k
+		InputMap.action_add_event(action, e)
+	for b: int in buttons:
+		var j := InputEventJoypadButton.new()
+		j.button_index = b
+		InputMap.action_add_event(action, j)
+
+
+func _make_buses() -> void:
+	for bus: String in BUSES:
+		if AudioServer.get_bus_index(bus) >= 0:
+			continue
+		AudioServer.add_bus()
+		var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, bus)
+		AudioServer.set_bus_send(i, "Master")
+		if bus == "Music":
+			var lp := AudioEffectLowPassFilter.new()
+			lp.cutoff_hz = 20000.0
+			AudioServer.add_bus_effect(i, lp)
+			var reverb := AudioEffectReverb.new()
+			reverb.room_size = 0.9
+			reverb.damping = 0.35
+			reverb.wet = 0.5
+			reverb.dry = 0.75
+			reverb.spread = 1.0
+			AudioServer.add_bus_effect(i, reverb)

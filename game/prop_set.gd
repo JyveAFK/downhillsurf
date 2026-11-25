@@ -1,26 +1,62 @@
 class_name PropSet
 extends Resource
-## The models used for the scenery. Every list left empty uses the built-in placeholder.
+## The models used for the scenery, the rider and the board. Everything left empty uses the
+## built-in placeholder.
 ##
-## To use your own models: make a PropSet (.tres) in the inspector, drop meshes into the
-## lists, and set it as `props` on the Main node. When a list has several meshes, each
-## placed prop picks one at random (from the seed, so a run always looks the same).
+## To use your own models: make a PropSet (.tres) in the inspector (New Resource, PropSet),
+## fill in what you like, and set it as `props` on the Main node. When a list has several
+## entries, each placed prop picks one at random (from the seed, so a run always looks the
+## same).
 ##
 ## Sizes: trees, bushes, grass, flowers and rocks should be about 1 unit tall (or wide for
-## rocks) with their base at the origin; they are scaled when placed. Cottages and town
-## buildings are used at their real size in metres, front facing +Z.
+## rocks) with their base at the origin; they are scaled when placed. Everything else is used
+## at its real size in metres, front facing +Z (cottages and houses face the road or the sea).
 ## Vertex colours and the mesh's own materials are kept.
 
+@export_group("Planted in thousands (meshes only)")
 @export var conifers: Array[Mesh] = []
 @export var broadleaf_trees: Array[Mesh] = []
 @export var bushes: Array[Mesh] = []
 @export var grass: Array[Mesh] = []
 @export var flowers: Array[Mesh] = []
 @export var rocks: Array[Mesh] = []
-@export var cottages: Array[Mesh] = []
-@export var town_houses: Array[Mesh] = []
-
-## Overall amount of trees (1 = default).
+## Overall amount of trees (1 = default). The Detail option scales it too.
 @export_range(0.0, 3.0) var tree_density := 1.0
-## Overall amount of grass tufts by the road (1 = default). Lower it for phones and the web.
+## Overall amount of grass tufts by the road (1 = default).
 @export_range(0.0, 3.0) var grass_density := 1.0
+
+@export_group("Buildings (meshes or scenes)")
+## Cottages along the road. A scene can carry its own particles, animation and scripts
+## (chimney smoke, a turning windmill...).
+@export var cottages: Array[Mesh] = []
+@export var cottage_scenes: Array[PackedScene] = []
+## Houses and hotels in the seaside town.
+@export var town_houses: Array[Mesh] = []
+@export var town_house_scenes: Array[PackedScene] = []
+
+@export_group("Along the road")
+## What the rider passes through at the finish, at the start of the last straight (an arch,
+## a flag...). Its origin sits on the middle of the road; the road runs along -Z.
+@export var end_structure: PackedScene
+## A street lamp, placed now and then by the road (origin at its foot, the road on its +X
+## side). Lamps glow at magic hour and at night: give it a node called "Glow" (a mesh with
+## an emissive material) and/or an OmniLight3D/SpotLight3D, and they are switched on for you.
+@export var street_light: PackedScene
+## Railings along the drops. A section is a mesh about 2 m long, running from z = 0 to
+## z = -2 along the road, x = 0 at the railing's line (+X towards the drop), y = 0 at road
+## level; it is bent to follow each curve. A post is placed every `rail_post_spacing` m.
+@export var rail_section: Mesh
+@export var rail_post: Mesh
+@export_range(1.0, 10.0) var rail_post_spacing := 4.0
+
+@export_group("Extras")
+## A few dozen of these are scattered beside the road for flavour, from the seed.
+@export var special_scenes: Array[PackedScene] = []
+@export_range(0, 200) var special_count := 30
+
+@export_group("Rider and board")
+## The rider: see game/rider_model.gd for what it needs (an AnimationPlayer with named
+## animations, or code of your own). Empty = res://game/rider_model.tscn.
+@export var rider_model: PackedScene
+## The board: see game/board.gd. Empty = res://game/board.tscn.
+@export var board: PackedScene

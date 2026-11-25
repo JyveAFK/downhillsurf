@@ -2,9 +2,14 @@
 
 A slow, dreamy longboard ride down twisting mountain roads to a seaside town, in a bright
 anime style. Built in Godot 4.5 with GDScript and shaders only; there are no imported
-assets (every model, the clouds, the wind and the chimes are made at start-up).
+assets (every model, the clouds, the wind, the surf and the music are made at start-up).
 
-Open the project in Godot 4.5 and press Play (`game/main.tscn`).
+Open the project in Godot 4.5 and press Play. The boot splash (`LuvDGodot.png`) shows while
+the title screen (`game/title.tscn`) loads; there you pick the seed, the mountain, the path
+and the time of day, and Ride. Options sets the volumes (master, music, wind, surf), the
+controls (keys and pad), the camera, speed blur, detail and fullscreen; they are saved to
+`user://settings.cfg`. Running `game/main.tscn` on its own (F6) rides the last choices, or
+the ones on the Main node with `override_choices` ticked.
 
 ![Six points along seed 2026: rock pass, tunnel, hillside with guardrail, inlet with cottages, tunnel portal, rolling into town](docs/screenshots.jpg)
 
@@ -13,10 +18,12 @@ Open the project in Godot 4.5 and press Play (`game/main.tscn`).
 | Lean | A / D, arrow keys, left stick | hold the left or right third of the screen |
 | Brake | S, Down, Space, pad A / right trigger | hold the lower middle, or both sides |
 | Push off (slow) / tuck (fast) | W, Up, pad X | hold the upper middle |
-| Camera style for hairpins: close / wide | C | |
+| Camera: close / wide in hairpins / very close | C, pad Y | |
 | Restart / new seed | R / N | |
 | Mute / speed blur / info | M / B / F3 | |
-| Menu | Esc | |
+| Menu (resume, restart, new seed, options, title) | Esc, pad Start | |
+
+Every control except R, N, M, B and F3 can be changed in Options.
 
 Letting go of the controls still rides the road: the rider leans into bends by themselves
 (`assist` on `Rider`), and eases off a little before hairpins. A hands-off run takes about
@@ -41,10 +48,13 @@ Trees thin out to open meadows high up, and cottages on steep ground stand on st
 
 ## The end
 
-The ride ends as you roll into the village. A card fades in with the ride's stats (time,
-top speed, distance and drop, how often you stepped off, mountain and seed) and *Ride
-again* / *New seed*, while you coast on along the seafront road (`Course.along`, built from
-the town's promenade) until you roll to a stop. The sea there is bright blue with a sun
+The ride is done as you pass through the finish arch at the start of the last straight
+(`Course.finish_s()`). The straight keeps a gentle 3.5% slope (`Course.FINAL_GRADE`), so you
+roll on into the village at 20 to 30 km/h. A card fades in with the ride's stats (time, top
+speed, distance and drop, how often you stepped off, mountain and seed) and *Ride again* /
+*New seed* / *Title screen*, while you coast down the straight and along the seafront road
+(`Course.along`, built from the town's promenade) until you roll to a stop. The music
+settles home on its key's own chord. The sea there is bright blue with a sun
 path, turquoise shallows and foam lines rolling in to break on the beach (`SeaCoast` makes
 a small shore-distance texture for the shader), with a gentle surf sound as you come near.
 The road's edges slope down into the ground (`Road.VERGE_WIDTH`, `VERGE_DROP`), so no gap
@@ -58,6 +68,33 @@ onto the grass, which drags it down, harder the further out you go. Keep going o
 roll to a stop, step off and stand, then sit, to enjoy the view: A / D or a drag looks
 around (it starts looking back up the road). W hops back on and pushes off. Guardrails and
 tunnel walls still stop you.
+
+## The path
+
+Path on the title screen picks the width; the same seed gives the same route.
+
+- **Wide road**: two lanes, a dashed centre line and edge lines, metal guardrails.
+- **Medium road**: a single lane with edge lines only.
+- **Thin path**: a pale gravel path about 2.5 m wide with wheel ruts and no lines, and
+  wooden rails. Tunnels are smaller to match.
+
+The hands-off assist leans more fully into bends on the narrower paths.
+
+## Time of day
+
+Morning, Afternoon (the original look), Magic hour, Moonlit night (moon, stars, lamps and
+lit windows), and Sunset ride, which drifts from afternoon to magic hour as you ride down
+(`game/daylight.gd` holds the colours of each). Street lamps stand now and then along the
+road, more often by the cottages and on the way into the village, and all along the
+seafront; they glow at magic hour and at night, and the six nearest you cast real light.
+
+## Music
+
+`game/music.gd`: soft piano, a warm pad and wind chimes, slow and unhurried. The seed picks
+the key, the mode (pentatonic, lydian, dorian, mixolydian, major or aeolian), the tempo
+(50 to 66 bpm) and the chord progression, so each seed has its own tune; the pause menu and
+F3 show which. It is fuller with speed, adds chimes when the view opens up, goes hushed and
+muffled in tunnels, and resolves when you reach the village.
 
 ## Hairpins
 
@@ -95,12 +132,16 @@ hidden, and how often it has moved.
 | `game/land.gd` | The land before the road is cut in. Hills come from NoiseTerrain's height recipe (below). |
 | `game/world_field.gd` | A 4 m height grid around the road with the road carved in: flat road and shoulders, cuttings into hills on the uphill side, embankments and drops on the downhill side, and a hill over each tunnel. Built on worker threads. |
 | `game/terrain.gd` | Ground meshes: 4 m triangles near the road, 16 m further out, 64 m to the horizon, with skirts between levels. |
-| `game/road.gd` | Road surface and markings, tunnels (tube, lamps, portals), guardrails wherever the ground drops away beside the road. |
+| `game/road.gd` | Road surface and markings for each path width, tunnels (tube, lamps, portals), railings wherever the ground drops away beside the road, and the finish arch. |
+| `game/street_lights.gd` | Street lamps along the road and the seafront, switched on at magic hour and at night. |
+| `game/daylight.gd` | Time of day: sun or moon, sky, clouds, sea, fog and ambient light. |
 | `game/scenery.gd` | Trees, bushes, grass, flowers, rocks (in cuttings, at rock passes, on the hills) and cottages, all upright. |
 | `game/town.gd` | The seaside town, its hills, pier, boats and lighthouse, and the moving trick. |
-| `game/rider.gd`, `game/chase_camera.gd` | The rider and board, the ride (gravity, drag, brake, lean), and the low chase camera. |
+| `game/rider.gd`, `game/chase_camera.gd` | The ride (gravity, drag, brake, lean) and the chase camera (three styles; it moves with the rider before smoothing, so it never falls behind at speed). |
+| `game/rider_model.gd`, `game/board.gd` | The rider and the board, each in its own scene (`rider_model.tscn`, `board.tscn`). |
+| `game/title.gd`, `game/options_menu.gd`, `game/game_settings.gd` | Title screen, options, and the saved settings (the `GameSettings` autoload). |
 | `game/clouds.gd`, `shaders/cloud.gdshader` | Fluffy cumulus: clusters of puffs with a flat base, painted in soft bands. |
-| `game/audio.gd` | Wind rush that rises with speed, and slow pentatonic chimes with reverb. |
+| `game/audio.gd`, `game/music.gd` | Wind rush that rises with speed, surf near the sea, and the seeded music. |
 | `shaders/` | Toon lighting shared by everything (`toon_light.gdshaderinc`), ground, road, water, foliage, sky, speed blur. |
 
 ### About NoiseTerrain
@@ -125,12 +166,54 @@ could be added later as a desktop-only option.
 
 ## Your own models
 
-Make a `PropSet` resource (in the FileSystem dock: New Resource, PropSet), drop meshes into
-its lists (conifers, broadleaf trees, bushes, grass, flowers, rocks, cottages, town
-houses), and set it as `props` on the Main node. Empty lists keep the built-in
-placeholders. Trees, bushes, grass and rocks should be about 1 unit tall with their base at
-the origin; cottages and town houses are used at real size, front facing +Z. The PropSet
-also has tree and grass density sliders.
+Make a `PropSet` resource (in the FileSystem dock: New Resource, PropSet), fill in what you
+like, and set it as `props` on the Main node. Anything left empty keeps the built-in
+placeholder. `game/prop_set.gd` documents every slot; in short:
+
+- **Planted in thousands (meshes only)**: conifers, broadleaf trees, bushes, grass, flowers,
+  rocks, about 1 unit tall with their base at the origin (they are scaled when placed), plus
+  tree and grass density sliders.
+- **Buildings (meshes or scenes)**: cottages and town houses, at real size, front facing
+  +Z. A scene can carry its own particles, animation and scripts (chimney smoke, a turning
+  windmill). Vertex alpha of about 0.5 marks a window that lights up at night.
+- **Along the road**: `end_structure` (the finish: origin on the middle of the road, road
+  along -Z), `street_light` (origin at its foot, road on its +X side; a node named `Glow`
+  is shown when the lamps are on, and its lights are switched on near you), `rail_section`
+  (a mesh about 2 m long from z = 0 to z = -2, +X towards the drop, bent to follow each
+  curve) and `rail_post` (placed every `rail_post_spacing` metres).
+- **Extras**: `special_scenes`, of which `special_count` (30) are dotted beside the road
+  each run, picked from the seed.
+- **Rider and board**: scenes of your own, or edit `game/rider_model.tscn` and
+  `game/board.tscn` directly.
+
+### The rider
+
+`game/rider_model.tscn`: add your character under the RiderModel node (the blocky figure
+only shows while it has no children of its own). Its origin is at the feet, standing on the
+deck, facing -Z. If the character has an AnimationPlayer, these animations are blended for
+you (any missing one is skipped):
+
+| Animation | Kind | What it is |
+| --- | --- | --- |
+| `ride_idle` | loop | standing on the board, knees soft, arms relaxed |
+| `lean_left`, `lean_right` | loop | full lean into a bend (blended with `ride_idle` by how far the rider leans) |
+| `tuck` | loop | crouched low for speed |
+| `brake` | loop | weight back, braking |
+| `push` | loop | one push with the back foot, about 0.85 s |
+| `stand_idle`, `sit_idle` | loop | stood, then sat, on the grass beside the board |
+| `step_off`, `sit_down`, `hop_on` | one-shot | stepping off, sitting down, stepping back on |
+
+Off the board, the rider node is moved to the spot beside the board and turned to face back
+up the road, so animate stand and sit in place. Or drive it all from code: extend
+`RiderModel` and override `_pose(delta)` (lean, speed, tuck, brake, push, push_phase, off and
+off_time are set every frame).
+
+### The board
+
+`game/board.tscn`: add your meshes under the Board node (origin on the ground under the
+middle, nose along -Z, deck top about 0.13 m up). Nodes named `Wheel...` are spun round
+their local X axis as you roll (put each wheel's pivot at its centre). Particles, lights and
+decals are welcome; they lean with the board.
 
 Tunnel portals are placeholder concrete for now. The tube runs `Road.PORTAL_OUT` metres
 out past each end of the hill, and the portal stands there; a model of your own could
@@ -139,8 +222,8 @@ replace the portal boxes later (not wired up yet).
 ## Look and feel settings
 
 - Sky, ambient light, fog, glow and colour: the `WorldEnvironment` node in `game/main.tscn`.
-- Sun height and direction: `sun_elevation`, `sun_azimuth` on Main. The sun's colour and
-  shadows: the `Sun` node.
+- Afternoon sun height and direction: `sun_elevation`, `sun_azimuth` on Main. Every time
+  of day's colours: `game/daylight.gd`. Shadows: the `Sun` node.
 - Ground, road, water and cloud colours: shader parameters (see `_make_materials()` in
   `game/main.gd`, or the uniforms at the top of each shader).
 - Ride feel: `Rider` (assist, speeds, drag, brake, lean). Camera: `ChaseCamera`.
@@ -160,9 +243,11 @@ has no threads, the world is built on the main thread a few milliseconds per fra
 
 Command-line options (after `--`): `--seed=N`, `--autoplay` (ride hands-off with no menu),
 `--fast=K` (K times speed), `--quit-on-finish`, `--tour=0.1,0.5,0.9` with `--shots=DIR`
-(save stills at those points of the run and quit), `--wide` (start with the wide camera),
-`--offroad=0.3` (autoplay steers off onto the grass at 30% of the run, to test stepping off
-and hopping back on), `--mountain=towering|long|steep`. A tour point can be written
+(save stills at those points of the run and quit), `--wide` / `--very-close` (start with
+that camera), `--offroad=0.3` (autoplay steers off onto the grass at 30% of the run, to
+test stepping off and hopping back on), `--mountain=towering|long|steep`,
+`--path=thin|medium|wide`, `--time=morning|afternoon|magic|night|sunset`. With any of
+`--autoplay`, `--tour` or `--shots` the title screen is skipped. A tour point can be written
 `0.5@120` to look round from there as if stepped off (degrees). A run prints where its
 hairpins and tunnels fall.
 
@@ -176,9 +261,9 @@ godot --headless --path . -s tools/map.gd -- --seed=7 --out=/tmp/map.png
 
 ## Not done yet
 
-- Placeholder art only: the rider is made of capsules and boxes, and has no animation
-  beyond lean, crouch, arm sway and hair.
+- Placeholder art only: the rider is made of capsules and boxes, posed in code until a
+  model with animations is dropped into `rider_model.tscn`.
 - The coast is a fairly straight line away from the town's bay.
 - Hands-off rides on the Steep mountain run wide in some hairpins and step off.
 - The town is often small and hazy in the distance; its houses mostly show near the end.
-- No export presets, no settings menu, no music beyond the chimes.
+- No export presets.

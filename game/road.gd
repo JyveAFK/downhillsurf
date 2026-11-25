@@ -1,6 +1,12 @@
 class_name Road
 extends Node3D
-## The asphalt ribbon with its markings, the tunnels, and the guardrails along the drops.
+## The asphalt ribbon with its markings, the tunnels, the railings along the drops, and the
+## finish arch at the start of the last straight.
+##
+## Path width (GameSettings.PathWidth): WIDE is a two-lane road with a centre line, MEDIUM a
+## single lane with edge lines only, THIN a pale gravel path with wooden rails.
+
+enum RailStyle { METAL, WOOD }
 
 const STEP := 2.0
 const RAIL_OFFSET := 0.9 ## Guardrail distance beyond the asphalt edge.
@@ -19,6 +25,14 @@ var concrete_material: ShaderMaterial
 var rail_material: ShaderMaterial
 var lamp_material: ShaderMaterial
 var tube_material: ShaderMaterial
+var path_width := 2 ## GameSettings.PathWidth
+var rail_style := RailStyle.METAL
+## Optional: your own railing (see PropSet). Null uses the built-in style.
+var rail_section: Mesh
+var rail_post: Mesh
+var rail_post_spacing := 4.0
+## Optional: what the rider passes through at the finish. Null uses a stone arch.
+var end_structure: PackedScene
 
 ## Per 2 m step, which sides have a guardrail (bit 1 = left, bit 2 = right). Props avoid them.
 var rails := PackedByteArray()
@@ -32,6 +46,7 @@ func build(p_course: Course, p_field: WorldField) -> void:
 		_build_tunnel(t)
 	_plan_rails()
 	_build_rails()
+	_build_finish()
 
 
 func _build_ribbon() -> void:
@@ -44,6 +59,8 @@ func _build_ribbon() -> void:
 	var n := int(course.length / STEP) + 1
 	var vw := w + VERGE_WIDTH
 	var lanes := [-vw, -w, -course.half_width * 0.5, 0.0, course.half_width * 0.5, w, vw]
+	if path_width == 0:
+		lanes = [-vw, -w, 0.0, w, vw]
 	for i in n:
 		var s := minf(float(i) * STEP, course.length)
 		var f := course.frame(s)
@@ -67,9 +84,12 @@ func _build_tunnel(t: Vector2) -> void:
 	# A boxy tube with chamfered ceiling corners, faces pointing inwards, and a portal at each end.
 	var hw := course.half_width + 1.3
 	var edge := course.half_width + 0.3
+	# Narrower roads get a lower, smaller tunnel to match.
+	var k := tunnel_scale()
+	var ch := 1.6 * k # the chamfer
 	# Floor strip from the asphalt edge to the wall, up the wall, across the chamfered
 	# ceiling, down and back along the floor: one loop, so every face points inwards.
-	var section := [Vector2(-edge, 0.03), Vector2(-hw, 0.03), Vector2(-hw, 4.6), Vector2(-hw + 1.6, 6.6), Vector2(hw - 1.6, 6.6), Vector2(hw, 4.6), Vector2(hw, 0.03), Vector2(edge, 0.03)]
+	var section := [Vector2(-edge, 0.03), Vector2(-hw, 0.03), Vector2(-hw, 4.6 * k), Vector2(-hw + ch, 6.6 * k), Vector2(hw - ch, 6.6 * k), Vector2(hw, 4.6 * k), Vector2(hw, 0.03), Vector2(edge, 0.03)]
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var cols := PackedColorArray()
@@ -108,7 +128,7 @@ func _build_tunnel(t: Vector2) -> void:
 	var s := s0 + 6.0
 	while s < s1 - 3.0:
 		var f := course.frame(s)
-		var xf := Transform3D(Basis(f.basis.x, Vector3.UP, f.basis.x.cross(Vector3.UP)), f.origin + Vector3(0, 6.5, 0))
+		var xf := Transform3D(Basis(f.basis.x, Vector3.UP, f.basis.x.cross(Vector3.UP)), f.origin + Vector3(0, 6.6 * k - 0.1, 0))
 		Placeholders.box(st, xf, Vector3(0.5, 0.15, 2.2), Color.WHITE)
 		s += 12.0
 	var lamps := MeshInstance3D.new()
@@ -125,17 +145,18 @@ func _build_tunnel(t: Vector2) -> void:
 		var b := Basis(f.basis.x, Vector3.UP, fwd)
 		var o := f.origin
 		var c := Color(0.86, 0.84, 0.8)
-		var side := 7.0
-		Placeholders.box(pst, Transform3D(b, o + b.x * (hw + side * 0.5) + Vector3(0, 6.0, 0)), Vector3(side, 14.0, 1.6), c)
-		Placeholders.box(pst, Transform3D(b, o - b.x * (hw + side * 0.5) + Vector3(0, 6.0, 0)), Vector3(side, 14.0, 1.6), c)
-		Placeholders.box(pst, Transform3D(b, o + Vector3(0, 10.0, 0)), Vector3(hw * 2.0 + 0.1, 6.8, 1.6), c)
-		Placeholders.box(pst, Transform3D(b, o + Vector3(0, 13.3, 0)), Vector3(hw * 2.0 + side * 2.0 + 0.6, 0.6, 2.0), c.darkened(0.15))
+		var side := 7.0 * k
+		var top := 13.6 * k # top of the face
+		Placeholders.box(pst, Transform3D(b, o + b.x * (hw + side * 0.5) + Vector3(0, top * 0.5 - 1.0, 0)), Vector3(side, top + 2.0, 1.6), c)
+		Placeholders.box(pst, Transform3D(b, o - b.x * (hw + side * 0.5) + Vector3(0, top * 0.5 - 1.0, 0)), Vector3(side, top + 2.0, 1.6), c)
+		Placeholders.box(pst, Transform3D(b, o + Vector3(0, (6.6 * k + top) * 0.5, 0)), Vector3(hw * 2.0 + 0.1, top - 6.6 * k + 0.2, 1.6), c)
+		Placeholders.box(pst, Transform3D(b, o + Vector3(0, top - 0.3, 0)), Vector3(hw * 2.0 + side * 2.0 + 0.6, 0.6, 2.0), c.darkened(0.15))
 		# Fill the two top corners of the opening down to the tube's chamfered ceiling.
 		for sx: float in [-1.0, 1.0]:
 			for dz: float in [-0.8, 0.8]:
-				var a := Vector3(sx * hw, 4.6, dz)
-				var bb := Vector3(sx * hw, 6.7, dz)
-				var cc := Vector3(sx * (hw - 1.6), 6.7, dz)
+				var a := Vector3(sx * hw, 4.6 * k, dz)
+				var bb := Vector3(sx * hw, 6.6 * k + 0.1, dz)
+				var cc := Vector3(sx * (hw - ch), 6.6 * k + 0.1, dz)
 				var xf := Transform3D(b, o)
 				Placeholders.tri(pst, xf, a, bb, cc, c)
 				Placeholders.tri(pst, xf, a, cc, bb, c)
@@ -188,40 +209,200 @@ static func _fill_runs(flags: PackedByteArray, value: int, shortest: int) -> voi
 		i = j
 
 
+## Tunnels are made lower on narrower roads (1 on the wide road).
+func tunnel_scale() -> float:
+	return clampf(lerpf(0.62, 1.0, (course.half_width - 1.3) / 2.3), 0.62, 1.0)
+
+
 func _build_rails() -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var metal := Color(0.86, 0.87, 0.9)
-	var post := Color(0.62, 0.63, 0.66)
+	if rails.count(0) == rails.size():
+		return
+	var section := rail_section
+	var post := rail_post
+	if section == null:
+		section = _wood_section() if rail_style == RailStyle.WOOD else _metal_section()
+	if post == null and rail_section == null:
+		post = _wood_post() if rail_style == RailStyle.WOOD else _metal_post()
+	var spacing := maxf(rail_post_spacing if rail_section != null else (2.5 if rail_style == RailStyle.WOOD else 4.0), 0.5)
+	var lat := course.half_width + RAIL_OFFSET
+	# One surface tool per surface of the section mesh (each keeps its own material).
+	var tools := []
+	for si in section.get_surface_count():
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		tools.append(st)
+	var post_xfs: Array[Transform3D] = []
 	var n := rails.size()
 	for side: float in [-1.0, 1.0]:
 		var bit := 1 if side < 0.0 else 2
+		var since_post := spacing # so each run starts with a post
 		for i in n - 1:
 			if (rails[i] & bit) == 0 or (rails[i + 1] & bit) == 0:
+				if (rails[i] & bit) != 0 and i > 0 and (rails[i - 1] & bit) != 0:
+					post_xfs.append(_rail_frame(float(i) * STEP, side, lat)) # end of the run
+				since_post = spacing
 				continue
 			var s0 := float(i) * STEP
-			var s1 := s0 + STEP
-			var lat := side * (course.half_width + RAIL_OFFSET)
-			var a := course.position(s0) + course.right(s0) * lat
-			var b := course.position(s1) + course.right(s1) * lat
-			var out0 := course.right(s0) * side
-			var out1 := course.right(s1) * side
-			# The beam: a shallow W profile, faces both ways.
-			for band in [[0.48, 0.66, 0.0], [0.66, 0.84, 0.06]]:
-				var y0: float = band[0]
-				var y1: float = band[1]
-				var bulge: float = band[2]
-				var q := [a + Vector3(0, y0, 0) + out0 * bulge, b + Vector3(0, y0, 0) + out1 * bulge, b + Vector3(0, y1, 0) + out1 * (0.06 - bulge), a + Vector3(0, y1, 0) + out0 * (0.06 - bulge)]
-				_double_quad(st, q, -out0, metal)
-			if i % 2 == 0:
-				var basis := Basis(course.right(s0), Vector3.UP, course.right(s0).cross(Vector3.UP))
-				Placeholders.box(st, Transform3D(basis, a + Vector3(0, -0.3, 0) + out0 * 0.1), Vector3(0.12, 1.4, 0.12), post)
-	if rails.count(0) == n:
-		return
+			for si in section.get_surface_count():
+				_bend_into(tools[si], section, si, s0, side, lat)
+			while since_post >= spacing:
+				post_xfs.append(_rail_frame(s0 + (since_post - spacing), side, lat))
+				since_post -= spacing
+			since_post += STEP
+	var mesh := ArrayMesh.new()
+	for si in tools.size():
+		var st: SurfaceTool = tools[si]
+		st.index()
+		st.commit(mesh)
+		var m := section.surface_get_material(si)
+		mesh.surface_set_material(si, m if m != null and rail_section != null else rail_material)
+	var mi := MeshInstance3D.new()
+	mi.name = "Railings"
+	mi.mesh = mesh
+	add_child(mi)
+	if post != null and not post_xfs.is_empty():
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = post
+		mm.instance_count = post_xfs.size()
+		for k in post_xfs.size():
+			mm.set_instance_transform(k, post_xfs[k])
+		var posts := MultiMeshInstance3D.new()
+		posts.name = "RailPosts"
+		posts.multimesh = mm
+		if rail_post == null or rail_section == null:
+			posts.material_override = rail_material
+		add_child(posts)
+
+
+## A frame on the railing line at s: +X towards the drop, -Z along the road (for the left
+## side, the frame is turned round so nothing is mirrored).
+func _rail_frame(s: float, side: float, lat: float) -> Transform3D:
+	var r := course.right(s)
+	var b := Basis(r * side, Vector3.UP, -course.forward(s) * side)
+	return Transform3D(b, course.position(s) + r * (side * lat))
+
+
+## Adds one 2 m railing section at s0, bent to follow the road.
+func _bend_into(st: SurfaceTool, mesh: Mesh, si: int, s0: float, side: float, lat: float) -> void:
+	var arr := mesh.surface_get_arrays(si)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var norms = arr[Mesh.ARRAY_NORMAL]
+	var cols = arr[Mesh.ARRAY_COLOR]
+	var uvs = arr[Mesh.ARRAY_TEX_UV]
+	var idx = arr[Mesh.ARRAY_INDEX]
+	var s_ref := s0 if side > 0.0 else s0 + STEP
+	var order: PackedInt32Array = idx if idx != null and not (idx as PackedInt32Array).is_empty() else PackedInt32Array(range(verts.size()))
+	for k in order:
+		var v := verts[k]
+		var s := clampf(s_ref - side * v.z, 0.0, course.length)
+		var r := course.right(s)
+		var fwd := course.forward(s)
+		if norms != null and not (norms as PackedVector3Array).is_empty():
+			var nn: Vector3 = norms[k]
+			st.set_normal((r * side * nn.x + Vector3.UP * nn.y - fwd * side * nn.z).normalized())
+		if cols != null and not (cols as PackedColorArray).is_empty():
+			st.set_color(cols[k])
+		if uvs != null and not (uvs as PackedVector2Array).is_empty():
+			st.set_uv(uvs[k])
+		st.add_vertex(course.position(s) + r * (side * (lat + v.x)) + Vector3.UP * v.y)
+
+
+# Built-in railings, in the same form as your own: 2 m along -Z, +X towards the drop.
+
+static func _metal_section() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var metal := Color(0.86, 0.87, 0.9)
+	# The beam: a shallow W profile, faces both ways.
+	for band in [[0.48, 0.66, 0.0], [0.66, 0.84, 0.06]]:
+		var y0: float = band[0]
+		var y1: float = band[1]
+		var bulge: float = band[2]
+		var q := [Vector3(bulge, y0, 0), Vector3(bulge, y0, -STEP), Vector3(0.06 - bulge, y1, -STEP), Vector3(0.06 - bulge, y1, 0)]
+		_double_quad(st, q, Vector3.LEFT, metal)
+	return st.commit()
+
+
+static func _metal_post() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	Placeholders.box(st, Transform3D(Basis(), Vector3(0.1, 0.4, 0)), Vector3(0.12, 1.4, 0.12), Color(0.62, 0.63, 0.66))
+	return st.commit()
+
+
+static func _wood_section() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wood := Color(0.62, 0.44, 0.28)
+	for y: float in [0.45, 0.9]:
+		Placeholders.box(st, Transform3D(Basis(), Vector3(0.0, y, -STEP * 0.5)), Vector3(0.07, 0.11, STEP + 0.02), wood.darkened(0.08 if y < 0.5 else 0.0))
+	return st.commit()
+
+
+static func _wood_post() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	Placeholders.box(st, Transform3D(Basis(), Vector3(0.06, 0.35, 0)), Vector3(0.14, 1.3, 0.14), Color(0.5, 0.35, 0.22))
+	Placeholders.box(st, Transform3D(Basis(), Vector3(0.06, 1.03, 0)), Vector3(0.18, 0.06, 0.18), Color(0.44, 0.3, 0.19))
+	return st.commit()
+
+
+# --- The finish ---------------------------------------------------------------------------
+
+## The frame at the finish line: origin on the middle of the road, -Z along it.
+func finish_frame() -> Transform3D:
+	var s := course.finish_s()
+	return Transform3D(Basis(course.right(s), Vector3.UP, -course.forward(s)), course.position(s))
+
+
+func _build_finish() -> void:
+	var xf := finish_frame()
+	if end_structure != null:
+		var n := end_structure.instantiate()
+		if n is Node3D:
+			n.name = "EndStructure"
+			add_child(n)
+			(n as Node3D).global_transform = xf
+			return
+		n.free()
+	# A stone arch over the road, with a little pennant on top.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hw := course.half_width + 1.5
+	var stone := Color(0.86, 0.82, 0.74)
+	var h := 4.2 + course.half_width * 0.35
+	for sx: float in [-1.0, 1.0]:
+		var foot := xf.origin + xf.basis.x * (sx * (hw + 0.45))
+		var ground := field.height_at(foot.x, foot.z) if field != null else foot.y
+		var low := minf(ground, xf.origin.y) - 1.0
+		var tall := xf.origin.y + h - low
+		Placeholders.box(st, Transform3D(xf.basis, Vector3(foot.x, low + tall * 0.5, foot.z)), Vector3(0.9, tall, 0.9), stone)
+		Placeholders.box(st, Transform3D(xf.basis, foot + Vector3(0, xf.origin.y - foot.y + h + 0.1, 0)), Vector3(1.15, 0.25, 1.15), stone.darkened(0.12))
+	# The lintel, stepped, with a keystone.
+	var top := xf.origin + Vector3(0, h + 0.2, 0)
+	Placeholders.box(st, Transform3D(xf.basis, top + Vector3(0, 0.3, 0)), Vector3(hw * 2.0 + 2.2, 0.7, 1.0), stone)
+	Placeholders.box(st, Transform3D(xf.basis, top + Vector3(0, 0.8, 0)), Vector3(hw * 2.0 + 1.2, 0.35, 0.8), stone.darkened(0.06))
+	Placeholders.box(st, Transform3D(xf.basis, top + Vector3(0, 0.25, 0)), Vector3(0.8, 0.95, 1.1), stone.lightened(0.1))
+	# Bunting under the lintel.
+	var flags := [Color(0.95, 0.35, 0.3), Color(0.98, 0.82, 0.3), Color(0.3, 0.62, 0.85), Color(0.98, 0.97, 0.95)]
+	var count := int(hw * 2.0 / 0.8)
+	for i in count:
+		var t := (float(i) + 0.5) / float(count)
+		var x := lerpf(-hw + 0.3, hw - 0.3, t)
+		var sag := 0.5 * (1.0 - pow(2.0 * t - 1.0, 2.0))
+		var c := xf.origin + xf.basis.x * x + Vector3(0, h - 0.15 - sag, 0)
+		var a := Vector3(-0.25, 0.0, 0.0)
+		var b := Vector3(0.25, 0.0, 0.0)
+		var d := Vector3(0.0, -0.45, 0.0)
+		var col: Color = flags[i % flags.size()]
+		Placeholders.tri(st, Transform3D(xf.basis, c), a, b, d, col)
+		Placeholders.tri(st, Transform3D(xf.basis, c), a, d, b, col)
 	st.index()
 	var mi := MeshInstance3D.new()
+	mi.name = "FinishArch"
 	mi.mesh = st.commit()
-	mi.material_override = rail_material
+	mi.material_override = concrete_material
 	add_child(mi)
 
 
