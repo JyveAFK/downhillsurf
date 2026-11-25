@@ -25,6 +25,8 @@ extends Node3D
 ##     step_off    stepping off the board onto the grass (then stand_idle)
 ##     sit_down    from standing to sitting (then sit_idle)
 ##     hop_on      stepping back onto the board (then ride_idle)
+##     celebrate   the ride is over: stepped off at the seaside (wave, smile, jump for joy;
+##                 then stand_idle). Played instead of step_off at the end.
 ##
 ## When the rider is off the board, the Rider moves this node to the spot beside the board
 ## (and turns it to face back up the road), so animate stand/sit in place.
@@ -45,8 +47,12 @@ var push_phase := 0.0
 var off := false
 ## Seconds since stepping off.
 var off_time := 0.0
+## True after the finish: stepping off is the end of the ride (celebrate).
+var ending := false
 ## Seconds after stepping off when the rider sits down.
 @export var sit_after := 2.2
+## At the end, the rider waves this long before settling (and sits later).
+@export var celebrate_time := 4.0
 
 var _anim: AnimationPlayer
 var _tree: AnimationTree
@@ -144,7 +150,7 @@ func _build_tree() -> void:
 			bt.connect_node("sit", 0, off_last)
 			bt.connect_node("sit", 1, "sit_clip")
 			off_last = "sit"
-		for shot: String in ["sit_down", "step_off"]:
+		for shot: String in ["sit_down", "step_off", "celebrate"]:
 			if _names.has(shot):
 				bt.add_node(shot + "_clip", _clip(shot))
 				bt.add_node(shot, _one_shot())
@@ -193,12 +199,12 @@ func _pose_tree() -> void:
 	_tree_set("brake/blend_amount", brake)
 	_tree_set("tuck/blend_amount", tuck)
 	_tree_set("push/blend_amount", push)
-	var sitting := off and off_time > sit_after
+	var sitting := off and off_time > _sit_time()
 	_tree_set("off/blend_amount", 1.0 if off else 0.0)
 	_tree_set("sit/blend_amount", 1.0 if sitting else 0.0)
 	if off and not _was_off:
 		_sat = false
-		_fire("step_off")
+		_fire("celebrate" if ending and _names.has("celebrate") else "step_off")
 	elif not off and _was_off:
 		_fire("hop_on")
 	if sitting and not _sat:
@@ -208,19 +214,33 @@ func _pose_tree() -> void:
 
 # --- The placeholder figure ---------------------------------------------------------------
 
+## When the rider sits down after stepping off (later at the end, after the wave).
+func _sit_time() -> float:
+	return sit_after + (celebrate_time + 4.0 if ending else 0.0)
+
+
 func _pose_placeholder() -> void:
 	var sway := sin(_t * 1.7) * 0.06
 	var l := lean * 0.78 # back to radians for the old poses
 	if off:
-		var sit := smoothstep(sit_after, sit_after + 1.0, off_time)
-		_body.position = Vector3(0.0, -sit * 0.62, 0.0)
+		var st := _sit_time()
+		var sit := smoothstep(st, st + 1.0, off_time)
+		# At the end: a little hop for joy, then a big wave overhead.
+		var joy := 1.0 - smoothstep(celebrate_time - 0.6, celebrate_time, off_time) if ending else 0.0
+		var hop := absf(sin(off_time / 0.45 * PI)) * 0.2 if ending and off_time < 0.9 else 0.0 # two little hops
+		_body.position = Vector3(0.0, -sit * 0.62 + hop, 0.0)
 		_body.rotation = Vector3.ZERO
-		_leg_l.rotation = Vector3(sit * 1.45, 0.0, 0.0)
-		_leg_r.rotation = Vector3(sit * 1.35, 0.0, 0.0)
+		_leg_l.rotation = Vector3(sit * 1.45 + hop * 1.2, 0.0, 0.0)
+		_leg_r.rotation = Vector3(sit * 1.35 + hop * 1.2, 0.0, 0.0)
 		_leg_r.position.x = 0.1
 		var rest := sin(_t * 0.8) * 0.03
 		_arm_l.rotation = Vector3(sit * 0.5, 0.0, -0.18 - sit * 0.35 + rest)
 		_arm_r.rotation = Vector3(sit * 0.5, 0.0, 0.18 + sit * 0.35 - rest)
+		if joy > 0.0:
+			# Right arm up and waving side to side; the left a little out.
+			var wave := sin(off_time * 9.0) * 0.35
+			_arm_r.rotation = _arm_r.rotation.lerp(Vector3(0.0, 0.0, 2.7 + wave), joy)
+			_arm_l.rotation = _arm_l.rotation.lerp(Vector3(0.0, 0.0, -0.55), joy)
 		_hair.rotation.x = -(0.1 + sin(_t * 1.3) * 0.04)
 		return
 	var crouch := 0.08 + brake * 0.12 + absf(l) * 0.1 + tuck * 0.28

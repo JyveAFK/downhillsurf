@@ -39,6 +39,7 @@ var _hidden_for := 0.0
 var _check_timer := 0.0
 var _last_axis_dist := 0.0
 var _probe_points: Array[Vector3] = [] # local points that must all be hidden
+var _landmark := Vector3(0, 0, 1e6) # local spot of the ending landmark
 var _rng := RandomNumberGenerator.new()
 
 
@@ -50,6 +51,7 @@ func build(p_course: Course, p_field: WorldField, terrain_mat: Material, toon_ma
 	true_origin = Vector3(end.x, 0.0, end.z)
 	_build_land(terrain_mat)
 	_build_promenade(road_mat)
+	_place_landmark(toon_mat, props)
 	_build_buildings(toon_mat, props)
 	_build_trees(foliage_mat)
 	reset()
@@ -310,6 +312,38 @@ func lamp_spots() -> Array[Transform3D]:
 	return out
 
 
+## The ending landmark (PropSet `ending_landmark`, or a clock tower): on the land side of the
+## seafront a little past where you usually roll to a stop, facing the sea, so it is ahead
+## of you as you coast in and the camera sweeps past it as it circles you at the end.
+const LANDMARK_Z := -175.0
+
+
+func _place_landmark(material: Material, props: PropSet) -> void:
+	var z := LANDMARK_Z
+	var p := Vector3(_promenade_x(z), 0.0, z)
+	var nxt := Vector3(_promenade_x(z - 4.0), 0.0, z - 4.0)
+	var fwd := (nxt - p).normalized()
+	var r := Vector3(-fwd.z, 0.0, fwd.x) # towards the sea
+	var spot := p - r * (course.half_width + 0.35 + Road.VERGE_WIDTH + 11.0)
+	spot.y = minf(land_height(spot.x, spot.z), promenade_height()) - 0.3
+	_landmark = spot
+	var xf := Transform3D(Basis(Vector3.UP, atan2(r.x, r.z)), spot)
+	if props != null and props.ending_landmark != null:
+		var n := props.ending_landmark.instantiate()
+		if n is Node3D:
+			n.name = "EndingLandmark"
+			(n as Node3D).transform = xf
+			add_child(n)
+			return
+		n.free()
+	var mi := MeshInstance3D.new()
+	mi.name = "ClockTower"
+	mi.mesh = Placeholders.clock_tower()
+	mi.material_override = material
+	mi.transform = xf
+	add_child(mi)
+
+
 ## Surface height of the seafront road: level with the end of the main road.
 func promenade_height() -> float:
 	return course.points[course.last_index()].y + 0.04
@@ -359,7 +393,7 @@ func _build_buildings(material: Material, props: PropSet) -> void:
 		while q < 400.0:
 			var zz := z + _rng.randf_range(-6.0, 6.0)
 			var x := shore(zz) - q - _rng.randf_range(-5.0, 5.0)
-			if absf(x - _promenade_x(zz)) < course.half_width + 9.0:
+			if absf(x - _promenade_x(zz)) < course.half_width + 9.0 or Vector2(x - _landmark.x, zz - _landmark.z).length() < 17.0:
 				q += 18.0
 				continue
 			if _rng.randf() < 0.18 + q / 900.0:

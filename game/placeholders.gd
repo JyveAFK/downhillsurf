@@ -294,3 +294,36 @@ static func lighthouse() -> ArrayMesh:
 	cone(st, Vector3(0, 19.5, 0), 1.4, 1.4, 2.0, 12, Color(1.0, 0.95, 0.6, 0.5), Color(1.0, 0.95, 0.6, 0.5))
 	cone(st, Vector3(0, 21.5, 0), 1.9, 0.0, 1.8, 12, red, red)
 	return _finish(st)
+
+
+## A village clock tower, about 27 m tall, origin at its base, front (a clock) facing +Z.
+## The clock faces are marked as windows (vertex alpha 0.5), so they glow at night.
+static func clock_tower() -> ArrayMesh:
+	var st := _begin()
+	var stone := Color(0.9, 0.85, 0.76)
+	var trim := Color(0.78, 0.72, 0.64)
+	var roof := Color(0.32, 0.48, 0.52)
+	box(st, Transform3D(Basis(), Vector3(0, 0.5, 0)), Vector3(7.5, 3.0, 7.5), trim) # plinth, sunk a little
+	box(st, Transform3D(Basis(), Vector3(0, 10.0, 0)), Vector3(5.2, 17.0, 5.2), stone)
+	box(st, Transform3D(Basis(), Vector3(0, 2.0 + 0.1, 2.62)), Vector3(1.6, 3.0, 0.1), Color(0.42, 0.28, 0.2)) # door
+	for y: float in [7.0, 11.5]: # slit windows
+		box(st, Transform3D(Basis(), Vector3(0, y, 2.62)), Vector3(0.6, 1.6, 0.1), Color(0.3, 0.42, 0.55, 0.5))
+	box(st, Transform3D(Basis(), Vector3(0, 18.7, 0)), Vector3(5.9, 0.4, 5.9), trim)
+	box(st, Transform3D(Basis(), Vector3(0, 21.0, 0)), Vector3(5.6, 4.2, 5.6), stone)
+	box(st, Transform3D(Basis(), Vector3(0, 23.2, 0)), Vector3(6.1, 0.4, 6.1), trim)
+	# A clock on each side: a pale face, a rim, and the hands at ten to two.
+	for k in 4:
+		var b := Basis(Vector3.UP, k * PI * 0.5)
+		var face := Transform3D(b, b * Vector3(0, 21.0, 2.83))
+		box(st, face, Vector3(3.0, 3.0, 0.08), trim.darkened(0.2))
+		box(st, face * Transform3D(Basis(), Vector3(0, 0, 0.05)), Vector3(2.6, 2.6, 0.06), Color(0.98, 0.96, 0.88, 0.5))
+		box(st, face * Transform3D(Basis(Vector3.BACK, 0.55), Vector3(-0.3, 0.42, 0.1)), Vector3(0.1, 1.0, 0.05), Color(0.12, 0.12, 0.14))
+		box(st, face * Transform3D(Basis(Vector3.BACK, -0.95), Vector3(0.36, 0.22, 0.1)), Vector3(0.1, 0.8, 0.05), Color(0.12, 0.12, 0.14))
+	# A pointed roof with a little finial.
+	var top := Vector3(0, 28.0, 0)
+	var h := 3.2
+	var c := [Vector3(-h, 23.4, -h), Vector3(h, 23.4, -h), Vector3(h, 23.4, h), Vector3(-h, 23.4, h)]
+	for k in 4:
+		tri(st, Transform3D.IDENTITY, c[k], c[(k + 1) % 4], top, roof.darkened(0.08 * float(k % 2)))
+	box(st, Transform3D(Basis(), Vector3(0, 28.6, 0)), Vector3(0.15, 1.4, 0.15), Color(0.85, 0.7, 0.3))
+	return _finish(st)

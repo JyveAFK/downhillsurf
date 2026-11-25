@@ -15,6 +15,14 @@ const RATE := 22050
 var _wind: AudioStreamPlayer
 var _surf: AudioStreamPlayer
 var muted := false
+## Gull calls by the sea.
+@export var gulls_enabled := true
+@export_range(-40.0, 6.0) var gull_db := -16.0
+var _gull: AudioStreamWAV
+var _gull_player: AudioStreamPlayer
+var _next_gull := 12.0
+var _near_sea := 0.0
+var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
@@ -28,6 +36,13 @@ func _ready() -> void:
 	if surf_enabled:
 		_surf = AudioStreamPlayer.new()
 		_surf.bus = "Surf"
+	if gulls_enabled:
+		_rng.randomize()
+		_gull = _make_gull()
+		_gull_player = AudioStreamPlayer.new()
+		_gull_player.bus = "Surf"
+		_gull_player.stream = _gull
+		add_child(_gull_player)
 		_surf.stream = _make_surf()
 		_surf.volume_db = -80.0
 		add_child(_surf)
@@ -44,6 +59,25 @@ func update_surf(delta: float, near: float) -> void:
 	if _surf:
 		var target := surf_db - 50.0 * (1.0 - clampf(near, 0.0, 1.0))
 		_surf.volume_db = lerpf(_surf.volume_db, target, 1.0 - exp(-delta * 1.5))
+	# Now and then a gull calls, only down by the sea.
+	_near_sea = near
+	if _gull != null and near > 0.4:
+		_next_gull -= delta
+		if _next_gull <= 0.0:
+			_next_gull = _rng.randf_range(18.0, 45.0)
+			gull_call(near)
+
+
+## A gull call or two (also when a flock of gulls flies over), louder nearer the sea.
+func gull_call(near := -1.0) -> void:
+	if _gull == null:
+		return
+	if near < 0.0:
+		near = _near_sea
+	var p := _gull_player
+	p.pitch_scale = _rng.randf_range(0.88, 1.12)
+	p.volume_db = gull_db - 14.0 * (1.0 - clampf(near, 0.0, 1.0)) + _rng.randf_range(-4.0, 0.0)
+	p.play()
 
 
 ## Call every frame with the rider's speed (m/s).
@@ -119,6 +153,33 @@ func _make_surf() -> AudioStreamWAV:
 	wav.loop_begin = 0
 	wav.loop_end = n
 	return wav
+
+
+func _make_gull() -> AudioStreamWAV:
+	# Two or three "kyow" cries: a bright, reedy tone that leaps up then falls away, with a
+	# little rasp, the last one longer.
+	var cries := [[0.0, 0.32], [0.42, 0.3], [0.86, 0.5]]
+	var n := int(RATE * 1.5)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var v := 0.0
+		for c: Array in cries:
+			var u := (t - float(c[0])) / float(c[1])
+			if u < 0.0 or u > 1.0:
+				continue
+			var f := lerpf(1350.0, 2350.0, smoothstep(0.0, 0.18, u)) - 1050.0 * smoothstep(0.18, 1.0, u)
+			f *= 1.0 + 0.012 * sin(t * TAU * 28.0)
+			phase += TAU * f / RATE
+			var env := smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.6, 1.0, u))
+			var tone := sin(phase) * 0.6 + sin(phase * 2.0) * 0.3 + sin(phase * 3.0) * 0.18 + sin(phase * 4.0) * 0.08
+			v += (tone + rng.randf_range(-0.25, 0.25)) * env
+		s[i] = v * 0.32
+	return _to_wav(s)
 
 
 func _to_wav(samples: PackedFloat32Array) -> AudioStreamWAV:

@@ -55,6 +55,7 @@ var _noise_tex: NoiseTexture2D
 var _toon_shader: Shader
 var _built := ""
 var _music: RideMusic
+var _birds: Birds
 var _daylight: Daylight
 var _lamps: StreetLights
 var _road: Road
@@ -151,6 +152,10 @@ func _ready() -> void:
 	add_child(_audio)
 	_music = RideMusic.new()
 	add_child(_music)
+	_birds = Birds.new()
+	_birds.name = "Birds"
+	add_child(_birds)
+	_birds.gulls_passing.connect(func() -> void: _audio.gull_call())
 	await _build(run_seed)
 	if not _tour.is_empty():
 		await _run_tour()
@@ -384,6 +389,7 @@ func _start_ride() -> void:
 	state = State.RIDING
 	_hud.hide_cards()
 	_music.start(run_seed)
+	_birds.setup(run_seed)
 	print("[Music] ", _music.description)
 
 
@@ -397,7 +403,7 @@ func _pause() -> void:
 func _resume() -> void:
 	if state != State.MENU:
 		return
-	_hud.hide_cards()
+	_hud.close_menu()
 	state = State.RIDING
 	# Settings may have changed in the options.
 	_camera.style = GameSettings.camera_style
@@ -427,13 +433,14 @@ func _on_arrived() -> void:
 
 ## Rolled to a stop on the seafront.
 func _on_finished() -> void:
-	state = State.FINISHED
 	var past := course.length - course.finish_s() + (_rider.s - _rider.coast_lead if _rider.coasting else _rider.s - course.length)
 	print("[Downhill] came to a stop %.0f m past the finish%s" % [past, " on the seafront" if _rider.coasting else ""])
 	if _quit_on_finish:
 		await get_tree().create_timer(0.5 * Engine.time_scale).timeout
 		get_tree().quit()
 		return
+	_snap_later("ending", 8.0)
+	_snap_later("ending_orbit", 30.0)
 	if _autoplay and _shots_dir == "":
 		await get_tree().create_timer(3.0 * Engine.time_scale).timeout
 		_start_ride()
@@ -447,7 +454,7 @@ func _on_town_moved(from_extra: float, to_extra: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Looking around while off the board: drag with any mouse button, or a finger.
-	if _rider != null and _rider.mode == Rider.Mode.OFF:
+	if _rider != null and (_rider.mode == Rider.Mode.OFF or _rider.has_arrived):
 		if event is InputEventMouseMotion and event.button_mask != 0:
 			_look_drag += event.relative * 0.005
 		elif event is InputEventScreenDrag:
@@ -500,7 +507,13 @@ func _process(delta: float) -> void:
 			if _rider.mode == Rider.Mode.OFF:
 				_offroad = -1.0
 				push = 1.0 if _rider.off_time > 4.0 else 0.0
-		if _rider.mode == Rider.Mode.OFF:
+			if _rider.has_arrived:
+				push = 0.0 # coast in and stay at the end
+		if _rider.has_arrived:
+			# The ride is over: the path steers. Lean keys and drags turn the close orbit.
+			_camera.end_drag(Vector2(-lean * 1.2 * delta, 0.0) + Vector2(-_look_drag.x, _look_drag.y))
+			lean = 0.0
+		elif _rider.mode == Rider.Mode.OFF:
 			# Off the board: lean keys and drags look around instead.
 			_camera.look_yaw += lean * 1.4 * delta
 			_camera.look_yaw += _look_drag.x
@@ -536,11 +549,17 @@ func _process(delta: float) -> void:
 	_music.in_tunnel = dark > 0.5
 	_daylight.update(clampf(ride_s / course.length, 0.0, 1.0))
 	_lamps.update(delta, _camera.global_position, _daylight.lights)
+	if state == State.RIDING:
+		var coastal := maxf(_surf_near, smoothstep(0.82, 0.95, ride_s / course.length))
+		_birds.update(delta, _rider.world_position(), _rider.course.forward(_rider.s), coastal)
 	var blur := clampf((_rider.speed - 7.0) / 10.0, 0.0, 1.0) if GameSettings.speed_blur and state == State.RIDING else 0.0
 	_hud.set_blur(blur)
 	_hud.set_corner("%d km/h" % int(_rider.speed * 3.6) if state == State.RIDING else "")
 	var hint := ""
-	if state == State.RIDING and not _rider.coasting:
+	if state == State.RIDING and _rider.has_arrived:
+		if _rider.mode == Rider.Mode.OFF and _rider.off_time > 6.0:
+			hint = "Drag or A / D to look around · W to roll on"
+	elif state == State.RIDING and not _rider.coasting:
 		if _rider.mode == Rider.Mode.OFF:
 			hint = "Enjoy the view. Look around with A / D or drag. W hops back on."
 		elif _rider.speed < 0.5:

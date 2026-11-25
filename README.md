@@ -52,9 +52,18 @@ The ride is done as you pass through the finish arch at the start of the last st
 (`Course.finish_s()`). The straight keeps a gentle 3.5% slope (`Course.FINAL_GRADE`), so you
 roll on into the village at 20 to 30 km/h. A card fades in with the ride's stats (time, top
 speed, distance and drop, how often you stepped off, mountain and seed) and *Ride again* /
-*New seed* / *Title screen*, while you coast down the straight and along the seafront road
-(`Course.along`, built from the town's promenade) until you roll to a stop. The music
-settles home on its key's own chord. The sea there is bright blue with a sun
+*New seed* / *Title screen*, then after a few seconds tucks itself small into the top right
+corner. From the arch on, the path steers for you: W still pushes and S still brakes (no
+tuck), and you roll down the straight and along the seafront road (`Course.along`, built
+from the town's promenade). The camera comes in close and slowly circles the rider's head
+(`end_orbit_seconds`, `end_distance` on `ChaseCamera`), so the seaside, the town and the
+mountains you came down all swing past; drag (or A / D) to turn it, and drag up to rise for
+a wider view, then let go and it settles back into the slow circle. When you roll to a stop,
+or the road runs out, the rider steps off and waves (W rolls on again while there is road
+left). The music settles home on its key's own chord.
+
+Just past where you usually stop stands the village's ending landmark: PropSet
+`ending_landmark`, or a clock tower whose faces glow at night. The sea there is bright blue with a sun
 path, turquoise shallows and foam lines rolling in to break on the beach (`SeaCoast` makes
 a small shore-distance texture for the shader), with a gentle surf sound as you come near.
 The road's edges slope down into the ground (`Road.VERGE_WIDTH`, `VERGE_DROP`), so no gap
@@ -68,6 +77,12 @@ onto the grass, which drags it down, harder the further out you go. Keep going o
 roll to a stop, step off and stand, then sit, to enjoy the view: A / D or a drag looks
 around (it starts looking back up the road). W hops back on and pushes off. Guardrails and
 tunnel walls still stop you.
+
+## Birds
+
+Every minute or two (from the seed) a small flock crosses the sky over the road ahead: dark
+birds high up in the mountains, white gulls near the coast (`game/birds.gd`,
+`shaders/bird.gdshader`). Down by the sea a gull calls now and then.
 
 ## The path
 
@@ -181,6 +196,8 @@ placeholder. `game/prop_set.gd` documents every slot; in short:
   is shown when the lamps are on, and its lights are switched on near you), `rail_section`
   (a mesh about 2 m long from z = 0 to z = -2, +X towards the drop, bent to follow each
   curve) and `rail_post` (placed every `rail_post_spacing` metres).
+- **The ending**: `ending_landmark`, a one-off building in the village where the ride ends
+  (origin at its base, front facing +Z towards the road and the sea).
 - **Extras**: `special_scenes`, of which `special_count` (30) are dotted beside the road
   each run, picked from the seed.
 - **Rider and board**: scenes of your own, or edit `game/rider_model.tscn` and
@@ -202,6 +219,7 @@ you (any missing one is skipped):
 | `push` | loop | one push with the back foot, about 0.85 s |
 | `stand_idle`, `sit_idle` | loop | stood, then sat, on the grass beside the board |
 | `step_off`, `sit_down`, `hop_on` | one-shot | stepping off, sitting down, stepping back on |
+| `celebrate` | one-shot | the ride is over and you've stepped off at the seaside: wave, smile, jump for joy (played instead of `step_off` at the end) |
 
 Off the board, the rider node is moved to the spot beside the board and turned to face back
 up the road, so animate stand and sit in place. Or drive it all from code: extend

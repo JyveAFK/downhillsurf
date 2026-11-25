@@ -49,6 +49,12 @@ extends Resource
 @export var rail_post: Mesh
 @export_range(1.0, 10.0) var rail_post_spacing := 4.0
 
+@export_group("The ending")
+## A one-off building in the village where the ride ends (a clock tower, a fountain...):
+## beside the seafront road, a little past where you usually roll to a stop. Origin at its
+## base, front facing +Z (towards the road and the sea). Empty = a clock tower.
+@export var ending_landmark: PackedScene
+
 @export_group("Extras")
 ## A few dozen of these are scattered beside the road for flavour, from the seed.
 @export var special_scenes: Array[PackedScene] = []
