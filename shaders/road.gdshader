@@ -8,6 +8,7 @@ uniform vec3 asphalt : source_color = vec3(0.36, 0.37, 0.42);
 uniform vec3 asphalt_light : source_color = vec3(0.46, 0.47, 0.52);
 uniform vec3 line_color : source_color = vec3(0.95, 0.95, 0.92);
 uniform float half_width = 3.6;
+uniform vec3 verge_color : source_color = vec3(0.58, 0.55, 0.47);
 uniform sampler2D patch_noise : filter_linear_mipmap, repeat_enable;
 
 void fragment() {
@@ -21,6 +22,9 @@ void fragment() {
 	float dash = step(fract(s / 12.0), 0.45);
 	float centre = (1.0 - smoothstep(0.0, aa + 0.02, abs(x) - 0.07)) * dash;
 	c = mix(c, line_color, max(edge, centre));
+	// Past the asphalt: the sloping edge down into the ground, gravel and dust.
+	float verge = smoothstep(half_width + 0.36, half_width + 0.5, abs(x));
+	c = mix(c, mix(verge_color, verge_color * 0.85, n), verge);
 	float tunnel = COLOR.r;
 	float lamp = pow(max(0.0, cos(s / 12.0 * TAU)), 8.0) * smoothstep(5.0, 0.5, abs(x));
 	ALBEDO = c * (1.0 - 0.75 * tunnel);

@@ -9,7 +9,8 @@ extends Node3D
 var material: ShaderMaterial
 
 
-func build(seed: int, centre: Vector3, forward_dir: Vector3) -> void:
+## `base`: extra height for the cloud layer (raised for taller mountains).
+func build(seed: int, centre: Vector3, forward_dir: Vector3, base := 0.0) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(seed * 31337 + 1)
 	var shapes: Array[ArrayMesh] = []
@@ -22,7 +23,7 @@ func build(seed: int, centre: Vector3, forward_dir: Vector3) -> void:
 		var dist := rng.randf_range(5000.0, 14000.0) if ahead else rng.randf_range(2500.0, 12000.0)
 		var dir := forward_dir.rotated(Vector3.UP, ang)
 		var pos := centre + dir * dist
-		pos.y = rng.randf_range(650.0, 1300.0)
+		pos.y = base + rng.randf_range(650.0, 1300.0)
 		var size := rng.randf_range(500.0, 1300.0) if ahead else rng.randf_range(300.0, 900.0)
 		var mi := MeshInstance3D.new()
 		var tall := ahead and rng.randf() < 0.5
