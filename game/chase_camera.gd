@@ -184,7 +184,9 @@ func _ending(delta: float) -> void:
 	var back := (-fwd).rotated(Vector3.UP, _end_yaw)
 	var want := pivot + back * dist * cos(_end_pitch) + Vector3(0, dist * sin(_end_pitch) + 0.1, 0)
 	var floor_y := rider.world_position().y + 0.5
-	if field != null:
+	if field != null and not rider.coasting:
+		# (On the seafront the village has its own, flat ground: the world's grid there is
+		# the land the village is laid over, so it would lift the camera.)
 		floor_y = maxf(floor_y, field.height_at(want.x, want.z) + 0.5)
 	want.y = maxf(want.y, floor_y)
 	global_position = global_position.lerp(want, 1.0 - exp(-delta * 2.5))

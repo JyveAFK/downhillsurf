@@ -376,7 +376,7 @@ func _crowds(x: float, z: float, radius: float) -> bool:
 		return true
 	var f := square_frame()
 	var l := f.affine_inverse() * Vector3(x, f.origin.y, z)
-	if absf(l.z) < SQUARE_HALF + 6.0 + radius and -l.x < _road_edge() + SQUARE_DEPTH + 8.0 + radius:
+	if absf(l.z) < SQUARE_HALF + 14.0 + radius and -l.x < _road_edge() + SQUARE_DEPTH + 8.0 + radius:
 		return true
 	return Vector2(x - _landmark.x, z - _landmark.z).length() < 9.0 + radius
 
@@ -387,8 +387,8 @@ func _build_square(material: Material) -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var edge := _road_edge()
 	var y := promenade_height()
-	var pave := Color(0.86, 0.8, 0.7)
-	var kerb := Color(0.72, 0.68, 0.62)
+	var pave := Color(0.74, 0.68, 0.6)
+	var kerb := Color(0.6, 0.56, 0.52)
 	# The paving: a slab level with the road, deep enough to meet the ground below.
 	var mid := -(edge + SQUARE_DEPTH * 0.5)
 	Placeholders.box(st, f * Transform3D(Basis(), Vector3(mid, -1.0, 0.0)), Vector3(SQUARE_DEPTH, 2.0 - 0.02, SQUARE_HALF * 2.0), pave)
@@ -398,7 +398,7 @@ func _build_square(material: Material) -> void:
 	for side: float in [-1.0, 1.0]:
 		Placeholders.box(st, f * Transform3D(Basis(), Vector3(mid, -0.8, side * SQUARE_HALF)), Vector3(SQUARE_DEPTH, 2.0, 0.6), kerb)
 	for k in range(-2, 3):
-		Placeholders.box(st, f * Transform3D(Basis(), Vector3(mid, -0.99, float(k) * 14.0)), Vector3(SQUARE_DEPTH - 0.4, 2.0, 1.2), kerb.lightened(0.1))
+		Placeholders.box(st, f * Transform3D(Basis(), Vector3(mid, -0.99, float(k) * 14.0)), Vector3(SQUARE_DEPTH - 0.4, 2.0, 1.2), kerb.lightened(0.15))
 	# Benches: a row on the square facing the sea, and a few on the sea side of the road.
 	for k in range(-2, 3):
 		if k == 0:
