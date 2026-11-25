@@ -1,0 +1,313 @@
+class_name Scenery
+extends Node3D
+## Places the trees, bushes, grass, flowers, rocks and cottages, all from the seed.
+## Everything stands upright on the ground. Repeated things are drawn with MultiMeshes,
+## grouped in 512 m tiles so the far ones can be culled.
+
+const TILE := 512.0
+
+var course: Course
+var field: WorldField
+var land: Land
+var road: Road
+var props: PropSet
+var foliage_material: ShaderMaterial
+var grass_material: ShaderMaterial
+var toon_material: ShaderMaterial
+var rock_material: ShaderMaterial
+
+var _rng := RandomNumberGenerator.new()
+var _buckets := {} # [kind, variant, tile] -> Array of [Transform3D, tint]
+var _meshes := {} # kind -> Array[Mesh]
+var _custom := {} # kind -> true when the meshes come from the PropSet
+var _cottages: Array[Vector2] = []
+## Footprints (x, z, radius) that trees must keep clear of (cottages).
+var _clear: Array[Vector3] = []
+
+
+func build(p_course: Course, p_field: WorldField, p_land: Land, p_road: Road, p_props: PropSet) -> void:
+	course = p_course
+	field = p_field
+	land = p_land
+	road = p_road
+	props = p_props if p_props != null else PropSet.new()
+	_rng.seed = hash(course.seed * 104729 + 7)
+	_load_meshes()
+	_place_cottages()
+	_place_trees()
+	_place_bushes()
+	_place_roadside()
+	_place_rocks()
+	_flush()
+
+
+func _load_meshes() -> void:
+	var lists := {
+		"conifer": props.conifers, "broadleaf": props.broadleaf_trees, "bush": props.bushes,
+		"grass": props.grass, "flower": props.flowers, "rock": props.rocks, "cottage": props.cottages,
+	}
+	for kind in lists:
+		var given: Array = lists[kind]
+		var meshes: Array[Mesh] = []
+		for m in given:
+			if m != null:
+				meshes.append(m)
+		_custom[kind] = not meshes.is_empty()
+		if meshes.is_empty():
+			match kind:
+				"conifer":
+					meshes.append(Placeholders.conifer())
+				"broadleaf":
+					for i in 3:
+						meshes.append(Placeholders.broadleaf(course.seed * 3 + i))
+				"bush":
+					for i in 3:
+						meshes.append(Placeholders.bush(course.seed * 5 + i))
+				"grass":
+					meshes.append(Placeholders.grass_tuft())
+				"flower":
+					meshes.append(Placeholders.flower_tuft())
+				"rock":
+					for i in 5:
+						meshes.append(Placeholders.rock(course.seed * 7 + i))
+				"cottage":
+					for i in 8:
+						meshes.append(Placeholders.cottage(course.seed * 11 + i))
+		_meshes[kind] = meshes
+
+
+func _add(kind: String, pos: Vector3, yaw: float, scale: Vector3, tint: float = 0.5, variant: int = -1) -> void:
+	var list: Array = _meshes[kind]
+	if variant < 0:
+		variant = _rng.randi() % list.size()
+	var tile := Vector2i(floori(pos.x / TILE), floori(pos.z / TILE))
+	var key := [kind, variant, tile]
+	if not _buckets.has(key):
+		_buckets[key] = []
+	var basis := Basis(Vector3.UP, yaw).scaled(scale)
+	_buckets[key].append([Transform3D(basis, pos), tint])
+
+
+func _ground(x: float, z: float) -> float:
+	return field.height_at(x, z)
+
+
+func _place_trees() -> void:
+	var spacing := 9.0 / sqrt(maxf(props.tree_density, 0.05))
+	var size := field.size()
+	var hw := course.half_width
+	var nx := int(size.x / spacing)
+	var nz := int(size.y / spacing)
+	for j in nz:
+		for i in nx:
+			var x := field.origin.x + (float(i) + _rng.randf()) * spacing
+			var z := field.origin.y + (float(j) + _rng.randf()) * spacing
+			var f := land.forest(x, z)
+			var r := _rng.randf()
+			if r > f * 0.9 + 0.015:
+				continue
+			var d := field.road_distance(x, z)
+			if d < hw + 5.5:
+				continue
+			if d < hw + 14.0 and _rng.randf() < 0.6:
+				continue # keep the roadside a little open
+			var y := _ground(x, z)
+			if y < 2.5:
+				continue
+			if field.normal_at(x, z).y < 0.72:
+				continue
+			if _blocked(x, z):
+				continue
+			var conifer := y > 140.0 or _rng.randf() < 0.35
+			var s := _rng.randf_range(8.0, 15.0) if conifer else _rng.randf_range(7.0, 11.0)
+			var squash := _rng.randf_range(0.85, 1.15)
+			_add("conifer" if conifer else "broadleaf", Vector3(x, y - 0.3, z), _rng.randf() * TAU, Vector3(s * squash, s, s * squash), _rng.randf())
+
+
+func _blocked(x: float, z: float) -> bool:
+	for c in _clear:
+		if Vector2(x - c.x, z - c.y).length() < c.z:
+			return true
+	return false
+
+
+func _place_bushes() -> void:
+	var step := 5.0
+	var hw := course.half_width
+	var s := 0.0
+	while s < course.length:
+		for side: float in [-1.0, 1.0]:
+			if _rng.randf() > 0.55:
+				continue
+			var lat: float = side * (hw + _rng.randf_range(3.5, 45.0))
+			var p := course.position(s) + course.right(s) * lat
+			if course.tunnel_ramp(s, 10.0) > 0.0:
+				continue
+			if field.road_distance(p.x, p.z) < hw + 3.0 or _blocked(p.x, p.z):
+				continue
+			var y := _ground(p.x, p.z)
+			if y < 2.0:
+				continue
+			var k := _rng.randf_range(1.0, 2.6)
+			_add("bush", Vector3(p.x, y - 0.15, p.z), _rng.randf() * TAU, Vector3(k, k * _rng.randf_range(0.7, 1.0), k), _rng.randf())
+		s += step
+
+
+func _place_roadside() -> void:
+	var hw := course.half_width
+	var step := 0.9 / sqrt(maxf(props.grass_density, 0.05))
+	var s := 0.0
+	while s < course.length:
+		if course.tunnel_ramp(s, 3.0) <= 0.0:
+			for side: float in [-1.0, 1.0]:
+				for k in 2:
+					var off := hw + 0.5 + pow(_rng.randf(), 1.6) * 14.0
+					var p := course.position(s + _rng.randf() * step) + course.right(s) * side * off
+					var y := _ground(p.x, p.z)
+					if y < 1.5:
+						continue
+					var g := _rng.randf_range(0.35, 0.75)
+					if _rng.randf() < 0.07:
+						_add("flower", Vector3(p.x, y, p.z), _rng.randf() * TAU, Vector3.ONE * _rng.randf_range(0.7, 1.1), _rng.randf())
+					else:
+						_add("grass", Vector3(p.x, y - 0.05, p.z), _rng.randf() * TAU, Vector3(g, g * _rng.randf_range(0.8, 1.4), g), _rng.randf())
+		s += step
+
+
+func _place_rocks() -> void:
+	var hw := course.half_width
+	# Rocks in the cuttings: wherever the hill rises well above the road beside it.
+	var s := 20.0
+	while s < course.length - 60.0:
+		for side: float in [-1.0, 1.0]:
+			if course.tunnel_ramp(s, 6.0) > 0.0:
+				continue
+			var p := course.position(s)
+			var r := course.right(s) * side
+			var probe := p + r * (hw + 11.0)
+			var rise := field.height_at(probe.x, probe.z) - p.y
+			if rise > 4.0 and _rng.randf() < 0.45:
+				var off := hw + WorldField.SHOULDER + _rng.randf_range(1.0, 7.0)
+				var q := p + r * off
+				var k := _rng.randf_range(1.6, 4.5)
+				_add("rock", Vector3(q.x, _ground(q.x, q.z) - k * 0.25, q.z), _rng.randf() * TAU, Vector3(k, k * _rng.randf_range(0.7, 1.2), k * _rng.randf_range(0.8, 1.3)), _rng.randf())
+		s += 7.0
+	# Rock gates: big boulders close on both sides, a narrow pass to dip between.
+	for g in course.rock_gates:
+		for side: float in [-1.0, 1.0]:
+			for k in 3:
+				var gs: float = g + _rng.randf_range(-14.0, 14.0)
+				var p := course.position(gs)
+				var r := course.right(gs) * side
+				var size := _rng.randf_range(3.5, 6.0) if k == 0 else _rng.randf_range(1.8, 3.8)
+				var q := p + r * (hw + 1.2 + size * 0.55 + _rng.randf_range(0.0, 2.5))
+				_add("rock", Vector3(q.x, minf(_ground(q.x, q.z), p.y) - size * 0.2, q.z), _rng.randf() * TAU, Vector3(size, size * _rng.randf_range(0.9, 1.4), size), _rng.randf())
+	# Scattered rocks on the hills.
+	var size2 := field.size()
+	for i in int(size2.x * size2.y / 9000.0):
+		var x := field.origin.x + _rng.randf() * size2.x
+		var z := field.origin.y + _rng.randf() * size2.y
+		if field.road_distance(x, z) < hw + 8.0:
+			continue
+		var y := _ground(x, z)
+		if y < 2.0:
+			continue
+		var k := _rng.randf_range(1.0, 5.0)
+		_add("rock", Vector3(x, y - k * 0.3, z), _rng.randf() * TAU, Vector3(k, k * _rng.randf_range(0.6, 1.1), k), _rng.randf())
+
+
+func _place_cottages() -> void:
+	var hw := course.half_width
+	var count := (_meshes["cottage"] as Array).size()
+	# Two little hamlets plus cottages dotted along the way.
+	var spots := []
+	var s := 120.0
+	while s < course.length - 200.0:
+		if _rng.randf() < 0.42:
+			spots.append([s, 1])
+		s += _rng.randf_range(45.0, 90.0)
+	for h in 2:
+		spots.append([course.length * (0.3 + 0.35 * float(h)) + _rng.randf_range(-80.0, 80.0), 5])
+	for spot in spots:
+		var base_s: float = spot[0]
+		var n: int = spot[1]
+		for k in n * 3:
+			if n == 1 and k > 2:
+				break
+			var cs := base_s + (_rng.randf_range(-35.0, 35.0) if n > 1 else 0.0)
+			if course.tunnel_ramp(cs, 30.0) > 0.0:
+				continue
+			var side := -1.0 if _rng.randf() < 0.5 else 1.0
+			var off := hw + _rng.randf_range(13.0, 40.0)
+			var p := course.position(cs) + course.right(cs) * side * off
+			if field.road_distance(p.x, p.z) < hw + 10.0:
+				continue
+			var ys := []
+			for c in [Vector2(-4, -4), Vector2(4, -4), Vector2(-4, 4), Vector2(4, 4), Vector2.ZERO]:
+				ys.append(_ground(p.x + c.x, p.z + c.y))
+			if ys.max() - ys.min() > 2.6 or ys.min() < 3.0:
+				continue
+			var near := false
+			for o in _cottages:
+				if o.distance_to(Vector2(p.x, p.z)) < 14.0:
+					near = true
+			if near:
+				continue
+			_cottages.append(Vector2(p.x, p.z))
+			_clear.append(Vector3(p.x, p.z, 9.0))
+			# Face the road: local +z points back towards it.
+			var to_road := -course.right(cs) * side
+			var yaw := atan2(to_road.x, to_road.z) + _rng.randf_range(-0.25, 0.25)
+			var mi := MeshInstance3D.new()
+			var variant := _rng.randi() % count
+			mi.mesh = _meshes["cottage"][variant]
+			if not _custom["cottage"]:
+				mi.material_override = toon_material
+			mi.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(p.x, ys.min(), p.z))
+			add_child(mi)
+
+
+func cottage_count() -> int:
+	return _cottages.size()
+
+
+func _flush() -> void:
+	var counts := {}
+	for key in _buckets:
+		var kind: String = key[0]
+		var variant: int = key[1]
+		var items: Array = _buckets[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.use_colors = true # without instance colours the Compatibility renderer draws them black
+		mm.mesh = _meshes[kind][variant]
+		mm.instance_count = items.size()
+		for i in items.size():
+			mm.set_instance_transform(i, items[i][0])
+			mm.set_instance_custom_data(i, Color(items[i][1], 0, 0, 0))
+			mm.set_instance_color(i, Color.WHITE)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		if not _custom[kind]:
+			match kind:
+				"grass", "flower":
+					mmi.material_override = grass_material
+				"rock":
+					mmi.material_override = rock_material
+				_:
+					mmi.material_override = foliage_material
+		match kind:
+			"grass", "flower":
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mmi.visibility_range_end = 600.0
+			"bush":
+				mmi.visibility_range_end = 1500.0
+			_:
+				mmi.visibility_range_end = 4000.0
+		mmi.visibility_range_end_margin = 150.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		add_child(mmi)
+		counts[kind] = counts.get(kind, 0) + items.size()
+	_buckets.clear()
+	print("[Scenery] ", counts, " cottages: ", _cottages.size())
