@@ -13,6 +13,10 @@ const RAIL_OFFSET := 0.9 ## Guardrail distance beyond the asphalt edge.
 ## The tunnel tube runs this far out past each end of the hill, and the portal stands there.
 ## It must cover the slot the ground leaves for the tube (see Terrain), so no gap shows.
 const PORTAL_OUT := 7.5
+## Height of the portal face above the road (on the wide road; scaled like the tunnel).
+const PORTAL_TOP := 13.6
+## Wing walls run this far out in front of each portal face.
+const PORTAL_WINGS := 6.5
 ## The road's edge slopes down past the asphalt, this wide and this deep, into the ground,
 ## so no gap shows under the road from beside it.
 const VERGE_WIDTH := 1.1
@@ -141,16 +145,33 @@ func _build_tunnel(t: Vector2) -> void:
 	pst.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for end: float in [s0, s1]:
 		var f := course.frame(end)
-		var fwd := f.basis.x.cross(Vector3.UP)
+		var fwd := f.basis.x.cross(Vector3.UP) # back up the road
 		var b := Basis(f.basis.x, Vector3.UP, fwd)
 		var o := f.origin
+		var into := -1.0 if end == s0 else 1.0 # along b.z: into the hill
 		var c := Color(0.86, 0.84, 0.8)
 		var side := 7.0 * k
-		var top := 13.6 * k # top of the face
+		var top := PORTAL_TOP * k # top of the face
 		Placeholders.box(pst, Transform3D(b, o + b.x * (hw + side * 0.5) + Vector3(0, top * 0.5 - 1.0, 0)), Vector3(side, top + 2.0, 1.6), c)
 		Placeholders.box(pst, Transform3D(b, o - b.x * (hw + side * 0.5) + Vector3(0, top * 0.5 - 1.0, 0)), Vector3(side, top + 2.0, 1.6), c)
 		Placeholders.box(pst, Transform3D(b, o + Vector3(0, (6.6 * k + top) * 0.5, 0)), Vector3(hw * 2.0 + 0.1, top - 6.6 * k + 0.2, 1.6), c)
 		Placeholders.box(pst, Transform3D(b, o + Vector3(0, top - 0.3, 0)), Vector3(hw * 2.0 + side * 2.0 + 0.6, 0.6, 2.0), c.darkened(0.15))
+		# The portal is a solid block running back into the hill above the tube, so the ground
+		# behind the face (kept below its top, see WorldField) is always covered: no gap shows
+		# between the face and the hillside, from below or from above.
+		var wide := hw + maxf(side, 6.5)
+		var deep := WorldField.PORTAL_BLOCK + 1.0
+		# Keep its underside clear of the tube's ceiling where the road inside runs higher.
+		var rise := 0.0
+		for i in 5:
+			rise = maxf(rise, course.position(end - into * deep * float(i) / 4.0).y - o.y)
+		var low := 6.6 * k + 0.3 + rise
+		Placeholders.box(pst, Transform3D(b, o + b.z * into * (deep * 0.5) + Vector3(0, (low + top) * 0.5, 0)), Vector3(wide * 2.0, top - low, deep), c.darkened(0.06))
+		for sx: float in [-1.0, 1.0]:
+			# Beside the tube under the block, down to below the ground.
+			Placeholders.box(pst, Transform3D(b, o + b.x * sx * (hw + 0.05 + (wide - hw) * 0.5) + b.z * into * (deep * 0.5) + Vector3(0, (6.6 * k + 0.3 - 3.0) * 0.5, 0)), Vector3(wide - hw - 0.1, 6.6 * k + 0.3 + 3.0, deep), c.darkened(0.06))
+			# Wing walls out in front, so the ground can be opened round the portal unseen.
+			Placeholders.box(pst, Transform3D(b, o + b.x * sx * (hw + side * 0.5) - b.z * into * (PORTAL_WINGS * 0.5) + Vector3(0, top * 0.35 - 1.0, 0)), Vector3(side, top * 0.7 + 2.0, PORTAL_WINGS), c.darkened(0.03))
 		# Fill the two top corners of the opening down to the tube's chamfered ceiling.
 		for sx: float in [-1.0, 1.0]:
 			for dz: float in [-0.8, 0.8]:
@@ -211,7 +232,11 @@ static func _fill_runs(flags: PackedByteArray, value: int, shortest: int) -> voi
 
 ## Tunnels are made lower on narrower roads (1 on the wide road).
 func tunnel_scale() -> float:
-	return clampf(lerpf(0.62, 1.0, (course.half_width - 1.3) / 2.3), 0.62, 1.0)
+	return scale_for(course.half_width)
+
+
+static func scale_for(half_width: float) -> float:
+	return clampf(lerpf(0.62, 1.0, (half_width - 1.3) / 2.3), 0.62, 1.0)
 
 
 func _build_rails() -> void:

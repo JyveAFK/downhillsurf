@@ -170,7 +170,7 @@ func _place_roadside() -> void:
 	var stride := 0.9 / sqrt(maxf(props.grass_density * detail, 0.05))
 	var s := 0.0
 	while s < course.length:
-		if course.tunnel_ramp(s, Road.PORTAL_OUT + 2.0) <= 0.0:
+		if course.tunnel_ramp(s, Road.PORTAL_OUT + Road.PORTAL_WINGS + 2.0) <= 0.0:
 			for side: float in [-1.0, 1.0]:
 				for k in 2:
 					var off := hw + 0.5 + pow(_rng.randf(), 1.6) * 14.0

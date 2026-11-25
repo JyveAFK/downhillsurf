@@ -29,6 +29,7 @@ var _finish_was := false
 var finish_card_seconds := 7.0
 var _corner: Label
 var _debug: Label
+var _dial: SpeedDial
 var _touch_hint: Control
 var _touches := {} # index -> Vector2 screen fraction
 var _cover: ColorRect
@@ -61,9 +62,14 @@ func _ready() -> void:
 	_corner.add_theme_font_size_override("font_size", 18)
 	_corner.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
 	root.add_child(_corner)
+	_dial = SpeedDial.new()
+	_dial.position = Vector2(16, 12)
+	_dial.size = Vector2(150, 150)
+	_dial.visible = false
+	root.add_child(_dial)
 
 	_debug = Label.new()
-	_debug.position = Vector2(18, 44)
+	_debug.position = Vector2(18, 172)
 	_debug.add_theme_font_size_override("font_size", 16)
 	_debug.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
 	_debug.visible = false
@@ -277,6 +283,12 @@ func hide_loading() -> void:
 
 func set_corner(text: String) -> void:
 	_corner.text = text
+
+
+## The speed dial: shown while riding (speed in km/h), hidden with a negative speed.
+func set_speed(kmh: float) -> void:
+	_dial.visible = kmh >= 0.0
+	_dial.kmh = maxf(kmh, 0.0)
 
 
 func set_debug(text: String) -> void:

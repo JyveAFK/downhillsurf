@@ -142,6 +142,7 @@ func _ready() -> void:
 	add_child(_camera)
 	_camera.current = true
 	_camera.style = _camera_arg if _camera_arg >= 0 else GameSettings.camera_style
+	_camera.end_distance = GameSettings.end_camera_distance
 	_hud = Hud.new()
 	add_child(_hud)
 	_hud.resume_requested.connect(_resume)
@@ -312,6 +313,8 @@ func _build(p_seed: int) -> void:
 	_lamps.build(course, field, road.rails, scenery.cottage_positions())
 	for xf in town.lamp_spots():
 		_lamps.add_lamp(town, xf)
+	for xf in town.square_lamp_spots():
+		_lamps.add_lamp(town, xf)
 	_log("%d street lights" % _lamps.count())
 	_sea = MeshInstance3D.new()
 	var plane := PlaneMesh.new()
@@ -337,6 +340,7 @@ func _build(p_seed: int) -> void:
 	_rider.top_speed = top_speed_kmh / 3.6
 	_rider.coast_lead = 60.0
 	_rider.coast = Course.along(town.coast_points(_rider.coast_lead), course.half_width)
+	_rider.end_stop_s = _rider.coast.closest_s(town.stop_point())
 	_camera.field = field
 	_daylight.time = time_of_day
 	_daylight.update(0.0)
@@ -407,6 +411,7 @@ func _resume() -> void:
 	state = State.RIDING
 	# Settings may have changed in the options.
 	_camera.style = GameSettings.camera_style
+	_camera.end_distance = GameSettings.end_camera_distance
 
 
 func _to_title() -> void:
@@ -442,6 +447,7 @@ func _on_finished() -> void:
 	_snap_later("ending_wave", 2.0)
 	_snap_later("ending_orbit1", 15.0)
 	_snap_later("ending_orbit2", 35.0)
+	_snap_later("ending_orbit3", 50.0)
 	if _autoplay and _shots_dir == "":
 		await get_tree().create_timer(3.0 * Engine.time_scale).timeout
 		_start_ride()
@@ -557,7 +563,7 @@ func _process(delta: float) -> void:
 		_birds.update(delta, _rider.world_position(), _rider.course.forward(_rider.s), coastal)
 	var blur := clampf((_rider.speed - 7.0) / 10.0, 0.0, 1.0) if GameSettings.speed_blur and state == State.RIDING else 0.0
 	_hud.set_blur(blur)
-	_hud.set_corner("%d km/h" % int(_rider.speed * 3.6) if state == State.RIDING else "")
+	_hud.set_speed(_rider.speed * 3.6 if state == State.RIDING else -1.0)
 	var hint := ""
 	if state == State.RIDING and _rider.has_arrived:
 		if _rider.mode == Rider.Mode.OFF and _rider.off_time > 6.0:
