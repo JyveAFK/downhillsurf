@@ -1,0 +1,349 @@
+class_name Town
+extends Node3D
+## The seaside town, and the trick that keeps it far away for most of the ride.
+##
+## The town (its headland, houses, hotels, lighthouse, pier and the hills behind it) is
+## one piece. Its true place is where the road ends. For most of the ride it is pushed
+## further out along the coast direction, so it never seems to get closer. It is only moved
+## while the rider cannot see it: behind a crest, a cutting, rocks, out of view on a bend,
+## or while in a tunnel. Each time it moves to where it should be to look as far away as at
+## the start. From about 60% of the run the hold is released bit by bit, and by about 86%
+## it is back in its true place for good, so the last part of the ride really does roll down
+## into town.
+
+signal moved(from_extra: float, to_extra: float)
+
+## Distance (along the course direction) the town is held at, at least.
+@export var hold_distance := 3700.0
+## Run fraction where the hold starts to ease off, and where the town is back for good.
+@export var release_start := 0.6
+@export var release_end := 0.86
+## Seconds the town must stay hidden before it may move.
+@export var hidden_delay := 0.25
+## While in view, the town may still creep this fraction of the rider's own progress
+## (far too slow to notice at this distance). 0 turns creeping off.
+@export var creep := 0.12
+
+var course: Course
+var field: WorldField
+var axis := Vector3(0, 0, -1)
+var true_origin := Vector3.ZERO
+var extra := 0.0 ## How far the town is pushed out beyond its true place.
+var target_extra := 0.0
+var hidden := false
+var locked := false
+var moves := 0
+var hidden_seconds := 0.0
+
+var _hidden_for := 0.0
+var _check_timer := 0.0
+var _last_axis_dist := 0.0
+var _probe_points: Array[Vector3] = [] # local points that must all be hidden
+var _rng := RandomNumberGenerator.new()
+
+
+func build(p_course: Course, p_field: WorldField, terrain_mat: Material, toon_mat: Material, foliage_mat: Material, road_mat: Material, props: PropSet) -> void:
+	course = p_course
+	field = p_field
+	_rng.seed = hash(course.seed * 7777 + 3)
+	var end := course.points[course.last_index()]
+	true_origin = Vector3(end.x, 0.0, end.z)
+	_build_land(terrain_mat)
+	_build_promenade(road_mat)
+	_build_buildings(toon_mat, props)
+	_build_trees(foliage_mat)
+	reset()
+
+
+func reset() -> void:
+	extra = 0.0
+	moves = 0
+	locked = false
+	hidden_seconds = 0.0
+	_hidden_for = 0.0
+	_last_axis_dist = -1.0
+	_update_target(0.0, course.position(0.0))
+	extra = target_extra
+	position = true_origin + axis * extra
+
+
+# --- The trick ---------------------------------------------------------------------------
+
+func update(delta: float, camera: Camera3D, rider_s: float, rider_pos: Vector3) -> void:
+	_update_target(rider_s, rider_pos)
+	_check_timer -= delta
+	if _check_timer <= 0.0:
+		_check_timer = 0.1
+		hidden = is_hidden(camera, rider_s)
+	if hidden:
+		_hidden_for += delta
+		hidden_seconds += delta
+	else:
+		_hidden_for = 0.0
+	var axis_dist := (true_origin - rider_pos).dot(axis)
+	var progress := maxf(_last_axis_dist - axis_dist, 0.0) if _last_axis_dist >= 0.0 else 0.0
+	_last_axis_dist = axis_dist
+	if locked:
+		return
+	if _hidden_for >= hidden_delay and absf(target_extra - extra) > 2.0:
+		var before := extra
+		extra = target_extra
+		moves += 1
+		moved.emit(before, extra)
+	elif creep > 0.0 and target_extra > extra:
+		extra = minf(target_extra, extra + progress * creep)
+	if target_extra <= 0.0 and extra <= 0.0:
+		extra = 0.0
+		locked = true
+	position = true_origin + axis * extra
+
+
+func _update_target(rider_s: float, rider_pos: Vector3) -> void:
+	var p := rider_s / course.length
+	var axis_dist := (true_origin - rider_pos).dot(axis)
+	var release := smoothstep(release_start, release_end, p)
+	var held := lerpf(maxf(hold_distance, axis_dist), axis_dist, release)
+	if p >= release_end:
+		held = axis_dist
+	target_extra = maxf(held - axis_dist, 0.0)
+
+
+## True when no part of the town can be seen from the camera.
+func is_hidden(camera: Camera3D, rider_s: float) -> bool:
+	if course.in_tunnel(rider_s, 4.0):
+		return true
+	var from := camera.global_position
+	for local in _probe_points:
+		var p := global_transform * local
+		if camera.is_position_in_frustum(p) and _line_clear(from, p):
+			return false
+	return true
+
+
+func _line_clear(from: Vector3, to: Vector3) -> bool:
+	var steps := 48
+	for i in range(1, steps):
+		var t := pow(float(i) / float(steps), 1.6)
+		var p := from.lerp(to, t)
+		if field.height_at(p.x, p.z) > p.y + 0.5:
+			return false
+	return true
+
+
+# --- The place itself (local space: origin = end of the road, at sea level) -------------
+
+## Shoreline: land is where x < shore(z). The road arrives at (0, 0) heading -z.
+func shore(z: float) -> float:
+	return 30.0 + 0.42 * z + 70.0 * sin(z / 230.0)
+
+
+func land_height(x: float, z: float) -> float:
+	var q := shore(z) - x # metres inland
+	var h: float
+	if q < 0.0:
+		h = lerpf(2.4, -14.0, smoothstep(0.0, 30.0, -q))
+	elif q < 70.0:
+		h = 2.6 + q * 0.004
+	elif q < 420.0:
+		h = 2.9 + pow((q - 70.0) / 350.0, 1.3) * 55.0
+	else:
+		# Green hills rising behind the town, in a few rounded peaks.
+		var rise := (q - 420.0) * 0.55 * (0.8 + 0.2 * sin(z / 140.0 + q / 95.0) + 0.25 * sin(z / 330.0 - 1.3))
+		h = 57.9 + 480.0 * tanh(rise / 480.0)
+	# Tuck the near edge under the real land behind the road's end.
+	h -= smoothstep(-20.0, 60.0, z) * 40.0
+	return h
+
+
+func _build_land(material: Material) -> void:
+	var res := 20.0
+	var x0 := -1700.0
+	var x1 := 400.0
+	var z0 := -1900.0
+	var z1 := 80.0
+	var nx := int((x1 - x0) / res) + 1
+	var nz := int((z1 - z0) / res) + 1
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	for j in nz:
+		for i in nx:
+			var x := x0 + float(i) * res
+			var z := z0 + float(j) * res
+			var h := land_height(x, z)
+			verts.append(Vector3(x, h, z))
+			var dx := land_height(x + 2.0, z) - land_height(x - 2.0, z)
+			var dz := land_height(x, z + 2.0) - land_height(x, z - 2.0)
+			norms.append(Vector3(-dx, 4.0, -dz).normalized())
+			var q := shore(z) - x
+			var forest := smoothstep(450.0, 650.0, q) * 0.8
+			cols.append(Color(0.0, forest, 1.0 - smoothstep(1.0, 4.0, h), 0.0))
+	for j in nz - 1:
+		for i in nx - 1:
+			var a := j * nx + i
+			idx.append_array([a, a + 1, a + nx, a + 1, a + nx + 1, a + nx])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = material
+	add_child(mi)
+	# Probe points: the town's rooftops and the hill above it. All must be hidden to move.
+	_probe_points.clear()
+	for z: float in [-150.0, -550.0, -1000.0]:
+		var x := shore(z) - 160.0
+		_probe_points.append(Vector3(x, land_height(x, z) + 14.0, z))
+	var hz := -700.0
+	var hx := shore(hz) - 700.0
+	_probe_points.append(Vector3(hx, land_height(hx, hz) + 5.0, hz))
+
+
+func _promenade_x(z: float) -> float:
+	return (shore(z) - 22.0) * smoothstep(0.0, -160.0, z)
+
+
+func _build_promenade(material: Material) -> void:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var idx := PackedInt32Array()
+	var w := course.half_width + 0.35
+	var run := 0.0
+	var prev := Vector3(0.0, 0.0, 0.0)
+	var n := 0
+	var z := 10.0
+	while z > -1400.0:
+		var x := _promenade_x(z)
+		var p := Vector3(x, 3.05, z)
+		var nxt := Vector3(_promenade_x(z - 4.0), 3.05, z - 4.0)
+		var fwd := (nxt - p).normalized()
+		var r := Vector3(-fwd.z, 0.0, fwd.x)
+		if n > 0:
+			run += p.distance_to(prev)
+		prev = p
+		verts.append(p - r * w)
+		verts.append(p + r * w)
+		norms.append(Vector3.UP)
+		norms.append(Vector3.UP)
+		uvs.append(Vector2(-w, run))
+		uvs.append(Vector2(w, run))
+		n += 1
+		z -= 4.0
+	for i in n - 1:
+		var a := i * 2
+		idx.append_array([a, a + 2, a + 1, a + 1, a + 2, a + 3])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = material
+	add_child(mi)
+
+
+func _build_buildings(material: Material, props: PropSet) -> void:
+	var custom: Array[Mesh] = []
+	if props != null:
+		for m in props.town_houses:
+			if m != null:
+				custom.append(m)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var count := 0
+	var z := -40.0
+	while z > -1350.0:
+		var q := 40.0
+		while q < 400.0:
+			var zz := z + _rng.randf_range(-6.0, 6.0)
+			var x := shore(zz) - q - _rng.randf_range(-5.0, 5.0)
+			if absf(x - _promenade_x(zz)) < course.half_width + 9.0:
+				q += 18.0
+				continue
+			if _rng.randf() < 0.18 + q / 900.0:
+				q += _rng.randf_range(14.0, 26.0)
+				continue
+			var y := land_height(x, zz)
+			# Face the sea (towards +x, turned with the shoreline).
+			var tangent := Vector3(shore(zz - 5.0) - shore(zz + 5.0), 0.0, -10.0).normalized()
+			var yaw := atan2(-tangent.z, tangent.x) + PI * 0.5 + _rng.randf_range(-0.2, 0.2)
+			var xf := Transform3D(Basis(Vector3.UP, yaw), Vector3(x, y - 0.4, zz))
+			var wall: Color = Placeholders.WALLS[_rng.randi() % Placeholders.WALLS.size()]
+			if not custom.is_empty():
+				var mi := MeshInstance3D.new()
+				mi.mesh = custom[_rng.randi() % custom.size()]
+				mi.transform = xf
+				add_child(mi)
+			elif q < 110.0 and _rng.randf() < 0.45:
+				var size := Vector3(_rng.randf_range(14.0, 26.0), _rng.randf_range(9.0, 19.0), _rng.randf_range(10.0, 14.0))
+				Placeholders.block(st, xf, size, wall, Color(0.85, 0.85, 0.82))
+			else:
+				var size := Vector3(_rng.randf_range(7.0, 11.0), _rng.randf_range(4.0, 7.5), _rng.randf_range(6.0, 9.0))
+				var roof: Color = Placeholders.ROOFS[_rng.randi() % Placeholders.ROOFS.size()]
+				Placeholders.house(st, xf, size, _rng.randf_range(2.0, 3.2), wall, roof, false)
+			count += 1
+			q += _rng.randf_range(16.0, 28.0)
+		z -= _rng.randf_range(18.0, 26.0)
+	# Pier and boats.
+	var pz := -380.0
+	var px := shore(pz)
+	Placeholders.box(st, Transform3D(Basis(), Vector3(px + 70.0, 1.6, pz)), Vector3(150.0, 1.0, 6.0), Color(0.8, 0.72, 0.6))
+	for i in 7:
+		var bz := pz + _rng.randf_range(-260.0, 260.0)
+		var bx := shore(bz) + _rng.randf_range(40.0, 320.0)
+		var hull := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), Vector3(bx, 0.5, bz))
+		Placeholders.box(st, hull, Vector3(3.0, 1.4, 9.0), Color(0.97, 0.97, 0.95))
+		Placeholders.box(st, hull * Transform3D(Basis(), Vector3(0, 1.4, 0.8)), Vector3(2.0, 1.2, 3.0), Color(0.3, 0.5, 0.75))
+	st.index()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = material
+	add_child(mi)
+	var lz := -1250.0
+	var light := MeshInstance3D.new()
+	light.mesh = Placeholders.lighthouse()
+	light.material_override = material
+	light.position = Vector3(shore(lz) - 6.0, land_height(shore(lz) - 6.0, lz) - 0.3, lz)
+	add_child(light)
+	print("[Town] buildings: ", count)
+
+
+func _build_trees(material: Material) -> void:
+	var meshes := [Placeholders.broadleaf(course.seed + 101), Placeholders.conifer()]
+	for k in 2:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.use_colors = true
+		mm.mesh = meshes[k]
+		var items := []
+		for i in 2600:
+			var z := _rng.randf_range(-1850.0, -60.0)
+			var q := _rng.randf_range(380.0, 1500.0)
+			var x := shore(z) - q
+			if x < -1650.0:
+				continue
+			if (k == 1) != (q > 800.0):
+				continue
+			var s := _rng.randf_range(9.0, 16.0)
+			items.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(x, land_height(x, z) - 0.5, z)))
+		mm.instance_count = items.size()
+		for i in items.size():
+			mm.set_instance_transform(i, items[i])
+			mm.set_instance_custom_data(i, Color(_rng.randf(), 0, 0, 0))
+			mm.set_instance_color(i, Color.WHITE)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = material
+		add_child(mmi)

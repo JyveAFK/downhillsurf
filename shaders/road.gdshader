@@ -1,0 +1,30 @@
+shader_type spatial;
+
+#include "res://shaders/toon_light.gdshaderinc"
+
+// UV.x = metres across the road (0 = centre), UV.y = metres along it.
+// COLOR.r = 1 inside tunnels (darker, with lamp glows).
+uniform vec3 asphalt : source_color = vec3(0.36, 0.37, 0.42);
+uniform vec3 asphalt_light : source_color = vec3(0.46, 0.47, 0.52);
+uniform vec3 line_color : source_color = vec3(0.95, 0.95, 0.92);
+uniform float half_width = 3.6;
+uniform sampler2D patch_noise : filter_linear_mipmap, repeat_enable;
+
+void fragment() {
+	float x = UV.x;
+	float s = UV.y;
+	float n = texture(patch_noise, vec2(x * 0.11, s * 0.013)).r;
+	float tyre = smoothstep(0.6, 0.0, abs(abs(x) - 1.8)) * 0.35; // worn lanes
+	vec3 c = mix(asphalt, asphalt_light, n * 0.7 + tyre * 0.3);
+	float aa = fwidth(x) * 1.2;
+	float edge = 1.0 - smoothstep(0.0, aa + 0.02, abs(abs(x) - (half_width - 0.3)) - 0.09);
+	float dash = step(fract(s / 12.0), 0.45);
+	float centre = (1.0 - smoothstep(0.0, aa + 0.02, abs(x) - 0.07)) * dash;
+	c = mix(c, line_color, max(edge, centre));
+	float tunnel = COLOR.r;
+	float lamp = pow(max(0.0, cos(s / 12.0 * TAU)), 8.0) * smoothstep(5.0, 0.5, abs(x));
+	ALBEDO = c * (1.0 - 0.75 * tunnel);
+	EMISSION = vec3(1.0, 0.75, 0.4) * lamp * tunnel * 0.12;
+	ROUGHNESS = 0.9;
+	SPECULAR = 0.1;
+}
