@@ -20,7 +20,35 @@ Open the project in Godot 4.5 and press Play (`game/main.tscn`).
 
 Letting go of the controls still rides the road: the rider leans into bends by themselves
 (`assist` on `Rider`), and eases off a little before hairpins. A hands-off run takes about
-six to seven minutes.
+five minutes on the Towering and Steep mountains, and about sixteen on the Long one.
+
+Speed has a soft top (`top_speed_kmh` on the Main node, 70 to start with): the air drags
+much harder as you near it, so you ease into it rather than hit a wall. Tucking runs a
+little past it.
+
+## The mountain
+
+`mountain` on the Main node (or Mountain on the menu) picks how the run is made taller,
+by `mountain_scale` (3):
+
+- **Towering**: the usual length of road, starting a bit higher, on the shoulder of a big
+  peak (3x the old start height) that rises beside the first part of the ride.
+- **Long**: starts 3x higher, with a road 3x longer at about the same steepness.
+- **Steep**: starts 3x higher on the usual length of road. Hairpins on this one need real
+  braking.
+
+Trees thin out to open meadows high up, and cottages on steep ground stand on stone bases.
+
+## The end
+
+The ride ends as you roll into the village. A card fades in with the ride's stats (time,
+top speed, distance and drop, how often you stepped off, mountain and seed) and *Ride
+again* / *New seed*, while you coast on along the seafront road (`Course.along`, built from
+the town's promenade) until you roll to a stop. The sea there is bright blue with a sun
+path, turquoise shallows and foam lines rolling in to break on the beach (`SeaCoast` makes
+a small shore-distance texture for the shader), with a gentle surf sound as you come near.
+The road's edges slope down into the ground (`Road.VERGE_WIDTH`, `VERGE_DROP`), so no gap
+shows under it.
 
 W does one thing depending on speed: when slow or stopped it pushes (a kick of the foot,
 then the foot comes back); when rolling it tucks down for less drag and more speed.
@@ -134,7 +162,9 @@ Command-line options (after `--`): `--seed=N`, `--autoplay` (ride hands-off with
 `--fast=K` (K times speed), `--quit-on-finish`, `--tour=0.1,0.5,0.9` with `--shots=DIR`
 (save stills at those points of the run and quit), `--wide` (start with the wide camera),
 `--offroad=0.3` (autoplay steers off onto the grass at 30% of the run, to test stepping off
-and hopping back on). A run prints where its hairpins and tunnels fall.
+and hopping back on), `--mountain=towering|long|steep`. A tour point can be written
+`0.5@120` to look round from there as if stepped off (degrees). A run prints where its
+hairpins and tunnels fall.
 
 ```sh
 # A whole ride, headless, at 30x speed: prints the ride time and how often the town moved.
@@ -148,6 +178,7 @@ godot --headless --path . -s tools/map.gd -- --seed=7 --out=/tmp/map.png
 
 - Placeholder art only: the rider is made of capsules and boxes, and has no animation
   beyond lean, crouch, arm sway and hair.
-- The coast is a fairly straight line; there is no proper bay shape yet.
+- The coast is a fairly straight line away from the town's bay.
+- Hands-off rides on the Steep mountain run wide in some hairpins and step off.
 - The town is often small and hazy in the distance; its houses mostly show near the end.
 - No export presets, no settings menu, no music beyond the chimes.

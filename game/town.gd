@@ -238,40 +238,49 @@ func _promenade_x(z: float) -> float:
 
 
 func _build_promenade(material: Material) -> void:
+	# The seafront road, carrying on from the end of the main road at the same height, with
+	# the same sloping edges.
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var uvs := PackedVector2Array()
+	var cols := PackedColorArray() # black: never darkened as if in a tunnel
 	var idx := PackedInt32Array()
 	var w := course.half_width + 0.35
+	var vw := w + Road.VERGE_WIDTH
+	var y := promenade_height()
+	var lanes := [[-vw, -Road.VERGE_DROP], [-w, 0.0], [w, 0.0], [vw, -Road.VERGE_DROP]]
 	var run := 0.0
-	var prev := Vector3(0.0, 0.0, 0.0)
+	var prev := Vector3.ZERO
 	var n := 0
-	var z := 10.0
+	var z := 0.0
 	while z > -1400.0:
-		var x := _promenade_x(z)
-		var p := Vector3(x, 3.05, z)
-		var nxt := Vector3(_promenade_x(z - 4.0), 3.05, z - 4.0)
+		var p := Vector3(_promenade_x(z), y, z)
+		var nxt := Vector3(_promenade_x(z - 4.0), y, z - 4.0)
 		var fwd := (nxt - p).normalized()
 		var r := Vector3(-fwd.z, 0.0, fwd.x)
 		if n > 0:
 			run += p.distance_to(prev)
 		prev = p
-		verts.append(p - r * w)
-		verts.append(p + r * w)
-		norms.append(Vector3.UP)
-		norms.append(Vector3.UP)
-		uvs.append(Vector2(-w, run))
-		uvs.append(Vector2(w, run))
+		for l: Array in lanes:
+			var x: float = l[0]
+			verts.append(p + r * x + Vector3(0.0, l[1], 0.0))
+			norms.append((Vector3.UP + r * signf(x) * 0.35).normalized() if absf(x) > w + 0.01 else Vector3.UP)
+			uvs.append(Vector2(x, run))
+			cols.append(Color(0, 0, 0))
 		n += 1
 		z -= 4.0
+	var m := lanes.size()
 	for i in n - 1:
-		var a := i * 2
-		idx.append_array([a, a + 2, a + 1, a + 1, a + 2, a + 3])
+		for j in m - 1:
+			var a := i * m + j
+			var b := a + m
+			idx.append_array([a, b, a + 1, a + 1, b, b + 1])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = norms
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = cols
 	arrays[Mesh.ARRAY_INDEX] = idx
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -279,6 +288,36 @@ func _build_promenade(material: Material) -> void:
 	mi.mesh = mesh
 	mi.material_override = material
 	add_child(mi)
+
+
+## Surface height of the seafront road: level with the end of the main road.
+func promenade_height() -> float:
+	return course.points[course.last_index()].y + 0.04
+
+
+## The road to coast along after the ride, in world space with the town in its true place:
+## the last `lead` metres of the main road, then the seafront through the village.
+func coast_points(lead: float) -> PackedVector3Array:
+	var pts := PackedVector3Array()
+	var s := course.length - lead
+	while s < course.length - 0.5:
+		pts.append(course.position(s))
+		s += 2.0
+	var y := course.points[course.last_index()].y
+	var z := 0.0
+	while z > -1350.0:
+		pts.append(true_origin + Vector3(_promenade_x(z), y, z))
+		z -= 2.0
+	return pts
+
+
+## Metres inland from the town's shore at a world position (negative out at sea), or a
+## large number when the point is nowhere near the town.
+func inland_distance(world: Vector3) -> float:
+	var l := world - position
+	if l.z > 80.0 or l.z < -1900.0 or l.x < -1700.0:
+		return 99999.0
+	return shore(l.z) - l.x
 
 
 func _build_buildings(material: Material, props: PropSet) -> void:

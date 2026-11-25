@@ -7,6 +7,10 @@ const RAIL_OFFSET := 0.9 ## Guardrail distance beyond the asphalt edge.
 ## The tunnel tube runs this far out past each end of the hill, and the portal stands there.
 ## It must cover the slot the ground leaves for the tube (see Terrain), so no gap shows.
 const PORTAL_OUT := 7.5
+## The road's edge slopes down past the asphalt, this wide and this deep, into the ground,
+## so no gap shows under the road from beside it.
+const VERGE_WIDTH := 1.1
+const VERGE_DROP := 0.7
 
 var course: Course
 var field: WorldField
@@ -38,14 +42,16 @@ func _build_ribbon() -> void:
 	var cols := PackedColorArray()
 	var idx := PackedInt32Array()
 	var n := int(course.length / STEP) + 1
-	var lanes := [-w, -course.half_width * 0.5, 0.0, course.half_width * 0.5, w]
+	var vw := w + VERGE_WIDTH
+	var lanes := [-vw, -w, -course.half_width * 0.5, 0.0, course.half_width * 0.5, w, vw]
 	for i in n:
 		var s := minf(float(i) * STEP, course.length)
 		var f := course.frame(s)
 		var dark := course.tunnel_ramp(s, 8.0)
-		for x in lanes:
-			verts.append(f.origin + f.basis.x * x + Vector3(0, 0.04, 0))
-			norms.append(f.basis.y)
+		for x: float in lanes:
+			var verge := absf(x) > w + 0.01
+			verts.append(f.origin + f.basis.x * x + Vector3(0, 0.04 - (VERGE_DROP if verge else 0.0), 0))
+			norms.append((f.basis.y + f.basis.x * signf(x) * 0.35).normalized() if verge else f.basis.y)
 			uvs.append(Vector2(x, s))
 			cols.append(Color(dark, 0, 0))
 	var m := lanes.size()

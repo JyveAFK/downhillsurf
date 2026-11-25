@@ -4,6 +4,7 @@ extends CanvasLayer
 
 signal ride_requested(seed: int)
 signal new_seed_requested
+signal mountain_selected(index: int)
 
 var blur: ColorRect
 var touch_lean := 0.0
@@ -13,6 +14,7 @@ var debug_visible := false
 
 var _menu: PanelContainer
 var _seed_box: SpinBox
+var _mountain: OptionButton
 var _loading: VBoxContainer
 var _loading_label: Label
 var _bar: ProgressBar
@@ -77,6 +79,15 @@ func _ready() -> void:
 	dice.pressed.connect(func(): _seed_box.value = randi() % 100000)
 	row.add_child(dice)
 	mv.add_child(row)
+	var mrow := HBoxContainer.new()
+	mrow.add_theme_constant_override("separation", 12)
+	mrow.add_child(_text("Mountain"))
+	_mountain = OptionButton.new()
+	for name in ["Towering: big peak beside the road", "Long: 3x higher, longer road", "Steep: 3x higher, same road length"]:
+		_mountain.add_item(name)
+	_mountain.item_selected.connect(func(i: int) -> void: mountain_selected.emit(i))
+	mrow.add_child(_mountain)
+	mv.add_child(mrow)
 	var go := Button.new()
 	go.text = "Ride"
 	go.custom_minimum_size = Vector2(0, 56)
@@ -102,6 +113,7 @@ func _ready() -> void:
 	_finish = _card(root)
 	var fv := _finish.get_child(0) as VBoxContainer
 	fv.add_child(_title("Welcome to the seaside"))
+	_finish.mouse_filter = Control.MOUSE_FILTER_STOP
 	_finish_label = _text("")
 	fv.add_child(_finish_label)
 	var again := Button.new()
@@ -113,6 +125,10 @@ func _ready() -> void:
 	other.pressed.connect(func(): new_seed_requested.emit())
 	fv.add_child(other)
 	_finish.visible = false
+	# Off to the right, so the seafront stays in view as you coast along.
+	_finish.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	_finish.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_finish.position.x -= 48.0
 
 	_hint = Label.new()
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -184,8 +200,9 @@ func _text(t: String, size := 22) -> Label:
 	return l
 
 
-func show_menu(seed: int) -> void:
+func show_menu(seed: int, mountain := 0) -> void:
 	_seed_box.value = seed
+	_mountain.selected = mountain
 	_menu.visible = true
 	_finish.visible = false
 
@@ -199,10 +216,16 @@ func is_menu_open() -> bool:
 	return _menu.visible or _finish.visible
 
 
-func show_finish(seconds: float, seed: int) -> void:
-	_seed_box.value = seed
-	_finish_label.text = "That ride took %d:%02d.\nSeed %d." % [int(seconds) / 60, int(seconds) % 60, seed]
+## Fades in the ride's stats while the rider coasts on along the seafront.
+func show_finish(stats: Dictionary) -> void:
+	var seconds: float = stats.seconds
+	_seed_box.value = stats.seed
+	_finish_label.text = "Ride time   %d:%02d\nTop speed   %d km/h\nDistance    %.1f km, down from %d m\nStepped off  %d time%s\n%s mountain · seed %d" % [
+		int(seconds) / 60, int(seconds) % 60, int(stats.top_kmh), stats.km, int(stats.drop),
+		stats.step_offs, "" if stats.step_offs == 1 else "s", stats.mountain, stats.seed]
 	_finish.visible = true
+	_finish.modulate.a = 0.0
+	create_tween().tween_property(_finish, "modulate:a", 1.0, 2.5).set_delay(0.6)
 
 
 func set_loading(label: String, done: int, total: int) -> void:

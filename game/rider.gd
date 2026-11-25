@@ -11,7 +11,12 @@ extends Node3D
 ## Past the white edge line the grass drags at the board, more the further out you go. Come
 ## to a stop out there and the rider steps off onto the grass to enjoy the view; W hops back
 ## on and pushes off. W also pushes when slow, and tucks (less drag) when moving.
+##
+## At the end of the road the ride is done (`arrived`), and the rider switches onto the
+## seafront road (`coast`) and coasts along it through the village until they roll to a stop
+## (`finished`).
 
+signal arrived
 signal finished
 signal stepped_off
 signal hopped_on
@@ -22,6 +27,9 @@ enum Mode { RIDE, OFF }
 ## Rolling never drops below this on its own (only braking or the grass stop you).
 @export var min_speed := 2.0
 @export var max_speed := 40.0
+## Soft top speed in m/s: air drag builds up steeply as you near it (Main sets this from
+## its top_speed_kmh). Tucking lets you run a little past it.
+@export var top_speed := 19.4
 @export var drag := 0.0055
 ## Drag multiplier while tucked.
 @export var tuck_drag := 0.5
@@ -37,6 +45,15 @@ enum Mode { RIDE, OFF }
 @export var grass_reach := 2.0
 
 var course: Course
+## The seafront road to coast along after the ride (null: just stop at the end).
+var coast: Course
+## Metres of the main road's end that `coast` starts with (it overlaps, for a seamless switch).
+var coast_lead := 0.0
+var coasting := false
+var field: WorldField
+var top_speed_reached := 0.0 ## m/s, this ride
+var step_offs := 0
+var arrival_time := 0.0
 var rails := PackedByteArray() ## From Road: per 2 m, bit 1 = rail on the left, bit 2 = right.
 var mode := Mode.RIDE
 var s := 0.0 ## Distance along the road.
@@ -60,6 +77,8 @@ var _rejoin := 0.0
 var _edge_time := 0.0
 var _push_phase := 0.0
 var _push_was := false
+var _main: Course
+var _stopped_for := 0.0
 var _lean_node: Node3D
 var _body: Node3D
 var _arm_l: Node3D
@@ -71,6 +90,7 @@ var _t := 0.0
 
 
 func setup(p_course: Course, toon_shader: Shader) -> void:
+	_main = p_course
 	course = p_course
 	if _lean_node == null:
 		_build_model(toon_shader)
@@ -78,6 +98,12 @@ func setup(p_course: Course, toon_shader: Shader) -> void:
 
 
 func reset() -> void:
+	course = _main
+	coasting = false
+	top_speed_reached = 0.0
+	step_offs = 0
+	arrival_time = 0.0
+	_stopped_for = 0.0
 	s = 6.0
 	lateral = course.half_width * 0.35
 	speed = 6.0
@@ -117,6 +143,7 @@ func _curvature_ahead(from: float, to: float) -> float:
 
 func _physics(delta: float) -> void:
 	var end_zone := course.length - 30.0
+	var stop_at_end := coast == null and not coasting
 	var g := 9.81
 	var hw := course.half_width
 	# W: push when slow, tuck when rolling (with a little overlap so it doesn't flicker).
@@ -134,8 +161,12 @@ func _physics(delta: float) -> void:
 	_push_was = pushing
 	var grade := course.grade(s)
 	var acc := -g * grade - drag * (tuck_drag if tucked else 1.0) * speed * speed
+	# Soft top speed: past 80% of it the air drags much harder (a bit later when tucked).
+	var top := top_speed * (1.12 if tucked else 1.0)
+	var over_top := maxf(speed - 0.8 * top, 0.0)
+	acc -= 0.6 * over_top * over_top
 	if speed > 0.05:
-		acc -= rolling
+		acc -= rolling * (0.4 if coasting else 1.0) # the smooth seafront road rolls on and on
 	if pushing:
 		_push_phase += delta / 0.85
 		# Each push: a strong kick, then the foot comes back.
@@ -149,9 +180,10 @@ func _physics(delta: float) -> void:
 		var over := speed - v_safe * 1.1
 		if over > 0.0:
 			brake = maxf(brake, clampf(over / 5.0, 0.0, 1.0) * 0.6 * assist)
-	if s > end_zone:
+	if stop_at_end and s > end_zone:
 		brake = maxf(brake, 0.6)
-	acc -= brake_power * brake
+	# Brakes strong enough to hold you even on the steepest stretch.
+	acc -= (brake_power + 0.8 * g * maxf(-grade, 0.0)) * brake
 	# The grass past the white line drags, more the further out.
 	on_grass = maxf(absf(lateral) - (hw - 0.25), 0.0)
 	if _rejoin > 0.0:
@@ -161,9 +193,10 @@ func _physics(delta: float) -> void:
 	elif on_grass > 0.0 and speed > 0.0:
 		acc -= 1.2 + 3.2 * on_grass
 	speed += acc * delta
-	if speed > 0.3 and brake < 0.05 and on_grass <= 0.0:
+	if speed > 0.3 and brake < 0.05 and on_grass <= 0.0 and not coasting:
 		speed = maxf(speed, min_speed)
-	speed = clampf(speed, 0.0, max_speed)
+	speed = clampf(speed, 0.0, minf(max_speed, top * 1.1))
+	top_speed_reached = maxf(top_speed_reached, speed)
 	# Leaning: a spring towards the target, so it eases in and out of every bend.
 	var k := course.curvature(s + speed * 0.3)
 	var need := atan(speed * speed * k / g)
@@ -183,7 +216,7 @@ func _physics(delta: float) -> void:
 	lateral += _lat_speed * delta
 	var side := signf(lateral) if lateral != 0.0 else 1.0
 	var limit := hw + grass_reach
-	var r := rails[clampi(int(s / 2.0), 0, rails.size() - 1)] if not rails.is_empty() else 0
+	var r := rails[clampi(int(s / 2.0), 0, rails.size() - 1)] if not rails.is_empty() and not coasting else 0
 	if (side < 0.0 and (r & 1) != 0) or (side > 0.0 and (r & 2) != 0):
 		limit = hw + 0.45 # the guardrail
 	if course.tunnel_ramp(s, Road.PORTAL_OUT + 1.0) > 0.0:
@@ -194,20 +227,33 @@ func _physics(delta: float) -> void:
 		speed = maxf(speed - 2.0 * delta, 0.0)
 	s += speed * delta
 	# Stopped out on the grass: step off and enjoy the view.
-	if on_grass > 0.5 and speed < 0.25 and s < end_zone and _rejoin <= 0.0:
+	if on_grass > 0.5 and speed < 0.25 and s < end_zone and _rejoin <= 0.0 and not coasting:
 		_edge_time += delta
 		if _edge_time > 0.5:
 			mode = Mode.OFF
 			off_time = 0.0
 			speed = 0.0
 			_lat_speed = 0.0
+			step_offs += 1
 			stepped_off.emit()
 	else:
 		_edge_time = 0.0
-	if s >= course.length - 2.0 or (s > end_zone and speed < 0.3):
+	if not coasting and coast != null and s >= course.length - 2.0:
+		# The ride is done: carry on along the seafront through the village.
+		s = s - (course.length - coast_lead)
+		course = coast
+		coasting = true
+		arrival_time = ride_time
+		arrived.emit()
+		return
+	_stopped_for = _stopped_for + delta if speed < 0.3 else 0.0
+	if s >= course.length - 2.0 or (stop_at_end and s > end_zone and speed < 0.3) or (coasting and _stopped_for > 0.8):
 		s = minf(s, course.length - 2.0)
 		speed = 0.0
 		riding = false
+		if not coasting:
+			arrival_time = ride_time
+			arrived.emit()
 		finished.emit()
 
 
@@ -231,9 +277,15 @@ func _place() -> void:
 	var yaw_target := atan2(_lat_speed, maxf(speed, 1.5))
 	_yaw = lerpf(_yaw, yaw_target, 0.25)
 	var basis := f.basis * Basis(Vector3.UP, -_yaw)
-	# Out on the grass the board sits on the (slightly lower) shoulder.
-	var drop := clampf(on_grass * 0.4, 0.0, 0.28)
-	global_transform = Transform3D(basis, f.origin + f.basis.x * lateral + f.basis.y * (0.04 - drop))
+	var origin := f.origin + f.basis.x * lateral + f.basis.y * 0.04
+	# Past the asphalt the board runs down the road's sloping edge onto the ground.
+	var out := absf(lateral) - (course.half_width + 0.35)
+	if out > 0.0:
+		var y := origin.y - Road.VERGE_DROP * clampf(out / Road.VERGE_WIDTH, 0.0, 1.0)
+		if field != null:
+			y = maxf(y, field.height_at(origin.x, origin.z) + 0.02)
+		origin.y = minf(origin.y, y)
+	global_transform = Transform3D(basis, origin)
 	if _lean_node == null:
 		return
 	_lean_node.rotation = Vector3(0.0, 0.0, -lean)
@@ -269,7 +321,12 @@ func _pose_off() -> void:
 	# Standing on the grass beside the board, looking back up the road; after a moment, sit.
 	var side := signf(lateral) if lateral != 0.0 else 1.0
 	var sit := smoothstep(2.2, 3.2, off_time)
-	_body.position = Vector3(side * 1.0, 0.0 - 0.28 - sit * 0.62, 0.4)
+	# Stand on the ground beside the board (it may be a little lower or higher).
+	var ground := 0.0
+	if field != null:
+		var spot := global_transform * Vector3(side * 1.0, 0.0, 0.4)
+		ground = clampf(field.height_at(spot.x, spot.z) - global_position.y, -0.6, 0.4)
+	_body.position = Vector3(side * 1.0, ground - sit * 0.62, 0.4)
 	_body.rotation = Vector3(0.0, PI - side * 0.7, 0.0)
 	_leg_l.rotation = Vector3(sit * 1.45, 0.0, 0.0)
 	_leg_r.rotation = Vector3(sit * 1.35, 0.0, 0.0)

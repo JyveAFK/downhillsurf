@@ -118,11 +118,15 @@ func _place_trees() -> void:
 			var y := _ground(x, z)
 			if y < 2.5:
 				continue
+			# Thinning out up high: open alpine meadows near the top of a tall mountain.
+			if y > 850.0 and _rng.randf() < smoothstep(850.0, 1200.0, y) * 0.85:
+				continue
 			if field.normal_at(x, z).y < (0.6 if stack > 0.3 else 0.72):
 				continue
 			if _blocked(x, z):
 				continue
-			var conifer := y > 140.0 or _rng.randf() < 0.35
+			# Broadleaf trees low down, conifers higher up (scaled to the mountain's height).
+			var conifer := y > 0.33 * course.start_elevation or _rng.randf() < 0.35
 			var s := _rng.randf_range(8.0, 15.0) if conifer else _rng.randf_range(7.0, 11.0)
 			var squash := _rng.randf_range(0.85, 1.15)
 			_add("conifer" if conifer else "broadleaf", Vector3(x, y - 0.3, z), _rng.randf() * TAU, Vector3(s * squash, s, s * squash), _rng.randf())
@@ -225,6 +229,9 @@ func _place_cottages() -> void:
 	var count := (_meshes["cottage"] as Array).size()
 	# Two little hamlets plus cottages dotted along the way.
 	var spots := []
+	var plinths := SurfaceTool.new()
+	plinths.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var any_plinth := false
 	var s := 120.0
 	while s < course.length - 200.0:
 		if _rng.randf() < 0.42:
@@ -249,7 +256,8 @@ func _place_cottages() -> void:
 			var ys := []
 			for c in [Vector2(-4, -4), Vector2(4, -4), Vector2(-4, 4), Vector2(4, 4), Vector2.ZERO]:
 				ys.append(_ground(p.x + c.x, p.z + c.y))
-			if ys.max() - ys.min() > 2.6 or ys.min() < 3.0:
+			# On a slope the cottage stands level on a stone base dug into the hill.
+			if ys.max() - ys.min() > 5.0 or ys.min() < 3.0:
 				continue
 			var near := false
 			for o in _cottages:
@@ -267,8 +275,20 @@ func _place_cottages() -> void:
 			mi.mesh = _meshes["cottage"][variant]
 			if not _custom["cottage"]:
 				mi.material_override = toon_material
-			mi.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(p.x, ys.min(), p.z))
+			var floor_y: float = ys.min()
+			if ys.max() - ys.min() > 1.2:
+				floor_y = ys.max() - 0.4
+				var hgt: float = floor_y - float(ys.min()) + 0.8
+				Placeholders.box(plinths, Transform3D(Basis(Vector3.UP, yaw), Vector3(p.x, floor_y - hgt * 0.5, p.z)), Vector3(10.5, hgt, 10.5), Color(0.74, 0.71, 0.66))
+				any_plinth = true
+			mi.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(p.x, floor_y, p.z))
 			add_child(mi)
+	if any_plinth:
+		var pm := MeshInstance3D.new()
+		plinths.index()
+		pm.mesh = plinths.commit()
+		pm.material_override = toon_material
+		add_child(pm)
 
 
 func cottage_count() -> int:

@@ -16,14 +16,15 @@ const MAX_HEADING := 1.3
 const HAIRPIN_HEADING := 1.42
 
 var seed: int = 1
-## Length of the road in metres. About 3.6 km rides in about five minutes.
+## Length of the road in metres (set before generate()). About 3.6 km rides in about six
+## minutes.
 var length: float = 3600.0
 ## Half the asphalt width (two lanes).
 var half_width: float = 3.6
-var start_elevation: float = 430.0
+var start_elevation: float = 430.0 ## Set before generate().
 var end_elevation: float = 3.2
-## Metres of nearly flat, straight road at the end, rolling into town.
-var final_approach: float = 380.0
+## Metres of gentle, straight road at the end, rolling into the village.
+var final_approach: float = 170.0
 
 var points := PackedVector3Array() ## Centre line, y = road surface height.
 var headings := PackedFloat32Array()
@@ -265,7 +266,8 @@ func _plan_elevation(rng: RandomNumberGenerator, n: int) -> void:
 		# Steeper early, gentler later: a concave valley, so from high up you can see far
 		# down to the sea over the lower land.
 		var g := pow(1.0 - 0.75 * s / length, 1.6)
-		g *= 1.0 - 0.93 * smoothstep(length - final_approach - 250.0, length - final_approach + 60.0, s)
+		# Ease off into the village, but keep rolling: still a gentle slope at the very end.
+		g *= 1.0 - 0.7 * smoothstep(length - final_approach - 140.0, length - final_approach + 40.0, s)
 		g *= 0.55 + 0.45 * smoothstep(0.0, 120.0, s)
 		# Flatter through tight turns, as real hairpins are.
 		g *= lerpf(1.0, 0.5, smoothstep(1.0 / 45.0, 1.0 / 16.0, absf(curvatures[i])))
@@ -409,3 +411,48 @@ func _lerp_by_z(values: PackedFloat32Array, z: float) -> float:
 			hi = mid
 	var t := (z - _zs[lo]) / (_zs[hi] - _zs[lo])
 	return lerpf(values[lo], values[hi], t)
+
+
+## A plain course through the given points, resampled every metre: the seafront road you
+## coast along after the ride. No tunnels, hairpins or switchbacks.
+static func along(pts: PackedVector3Array, p_half_width: float) -> Course:
+	var c := Course.new()
+	c.half_width = p_half_width
+	c.final_approach = 0.0
+	var out := PackedVector3Array()
+	out.append(pts[0])
+	var carry := 0.0
+	for i in range(1, pts.size()):
+		var a := pts[i - 1]
+		var b := pts[i]
+		var seg := a.distance_to(b)
+		var d := STEP - carry
+		while d <= seg:
+			out.append(a.lerp(b, d / seg))
+			d += STEP
+		carry = seg - (d - STEP)
+	var n := out.size()
+	c.points = out
+	c.length = float(n - 1) * STEP
+	c.headings.resize(n)
+	for i in n:
+		var a := out[maxi(i - 1, 0)]
+		var b := out[mini(i + 1, n - 1)]
+		c.headings[i] = atan2(b.x - a.x, -(b.z - a.z))
+	c.curvatures.resize(n)
+	for i in n:
+		var a := maxi(i - 4, 0)
+		var b := mini(i + 4, n - 1)
+		c.curvatures[i] = wrapf(c.headings[b] - c.headings[a], -PI, PI) / maxf(float(b - a), 1.0)
+	c._zs.resize(n)
+	c._xs.resize(n)
+	c._ys.resize(n)
+	c._vx.resize(n)
+	c._stack.resize(n)
+	c._stack.fill(0.0)
+	for i in n:
+		c._zs[i] = out[i].z
+		c._xs[i] = out[i].x
+		c._ys[i] = out[i].y
+		c._vx[i] = out[i].x
+	return c

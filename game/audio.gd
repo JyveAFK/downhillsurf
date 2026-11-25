@@ -8,10 +8,14 @@ extends Node
 @export var chimes_enabled := true
 @export_range(-40.0, 6.0) var wind_db := -14.0
 @export_range(-40.0, 6.0) var chimes_db := -17.0
+## Gentle surf on the shore, heard as you come near the sea.
+@export var surf_enabled := true
+@export_range(-40.0, 6.0) var surf_db := -12.0
 
 const RATE := 22050
 
 var _wind: AudioStreamPlayer
+var _surf: AudioStreamPlayer
 var _voices: Array[AudioStreamPlayer] = []
 var _bell: AudioStreamWAV
 var _notes := PackedFloat32Array() ## Pitch scales of the scale's notes.
@@ -39,6 +43,12 @@ func _ready() -> void:
 		_wind.volume_db = -60.0
 		add_child(_wind)
 		_wind.play()
+	if surf_enabled:
+		_surf = AudioStreamPlayer.new()
+		_surf.stream = _make_surf()
+		_surf.volume_db = -80.0
+		add_child(_surf)
+		_surf.play()
 	if chimes_enabled:
 		# C major pentatonic over two octaves, around C5.
 		# One bell sample, played at different pitches.
@@ -56,6 +66,13 @@ func _ready() -> void:
 func set_muted(value: bool) -> void:
 	muted = value
 	AudioServer.set_bus_mute(0, muted)
+
+
+## How near the sea is, 0 (far) .. 1 (on the seafront). Call every frame.
+func update_surf(delta: float, near: float) -> void:
+	if _surf:
+		var target := surf_db - 50.0 * (1.0 - clampf(near, 0.0, 1.0))
+		_surf.volume_db = lerpf(_surf.volume_db, target, 1.0 - exp(-delta * 1.5))
 
 
 ## Call every frame with the rider's speed (m/s).
@@ -108,6 +125,44 @@ func _make_wind() -> AudioStreamWAV:
 	for i in fade:
 		var t := float(i) / float(fade)
 		samples[i] = samples[i] * t + samples[n + i] * (1.0 - t)
+	samples.resize(n)
+	var wav := _to_wav(samples)
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = n
+	return wav
+
+
+func _make_surf() -> AudioStreamWAV:
+	# Waves: soft noise that swells as each wave breaks and hisses back out, about every
+	# 7 seconds, three waves to the loop (crossfaded so it loops seamlessly).
+	var seconds := 21.0
+	var n := int(RATE * seconds)
+	var fade := int(RATE * 1.5)
+	var samples := PackedFloat32Array()
+	samples.resize(n + fade)
+	var lp := 0.0
+	var lp2 := 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var periods := [6.4, 7.6, 7.0]
+	for i in n + fade:
+		var t := fmod(float(i) / RATE, seconds)
+		var k := 0
+		var start := 0.0
+		while k < 2 and t > start + float(periods[k]):
+			start += float(periods[k])
+			k += 1
+		var ph: float = (t - start) / periods[k]
+		# Rise to the break, then a long fizzing fall.
+		var env := smoothstep(0.0, 0.18, ph) * exp(-maxf(ph - 0.18, 0.0) * 3.2)
+		var bright := 0.04 + 0.18 * env
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * bright
+		lp2 += (lp - lp2) * 0.35
+		samples[i] = lp2 * (0.12 + 0.88 * env) * 3.2
+	for i in fade:
+		var u := float(i) / float(fade)
+		samples[i] = samples[i] * u + samples[n + i] * (1.0 - u)
 	samples.resize(n)
 	var wav := _to_wav(samples)
 	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD

@@ -74,8 +74,12 @@ func follow(delta: float) -> void:
 	look_at(_look, Vector3.UP)
 	# Roll with the lean through a soft spring: eases in, eases out, never snaps.
 	var w := 3.5
-	_roll_vel += (w * w * (rider.lean * roll_share - _roll) - 2.0 * w * _roll_vel) * delta
-	_roll += _roll_vel * delta
+	var left := delta
+	while left > 0.0: # small steps, so the spring stays stable even at --fast speeds
+		var dt := minf(left, 1.0 / 60.0)
+		_roll_vel += (w * w * (rider.lean * roll_share - _roll) - 2.0 * w * _roll_vel) * dt
+		_roll += _roll_vel * dt
+		left -= dt
 	rotate_object_local(Vector3.FORWARD, -_roll)
 	var t := clampf((rider.speed - 6.0) / 14.0, 0.0, 1.0)
 	fov = lerpf(fov, base_fov + speed_fov * t + 6.0 * _tight, 1.0 - exp(-delta * 2.0))

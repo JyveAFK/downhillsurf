@@ -20,6 +20,12 @@ var settings: NoiseTerrainSettings
 var sea_level := 0.0
 ## Height that the far side ridges rise to.
 var ridge_height := 320.0
+## A big mountain beside the start of the road: its summit height (0 = none). It is a long
+## massif to one side, so you start high on its shoulder and it towers over the first part
+## of the ride.
+var peak_height := 0.0
+var _peak := Vector2.ZERO
+var _peak_side := 1.0
 
 var _tilt := FastNoiseLite.new()
 var _coast := FastNoiseLite.new()
@@ -28,6 +34,7 @@ var _end_z := 0.0
 var _start_z := 0.0
 var _start_h := 0.0
 var _end_h := 0.0
+var _end_x := 0.0
 
 
 func _init(p_course: Course) -> void:
@@ -58,6 +65,27 @@ func _init(p_course: Course) -> void:
 	_start_z = course.start_z()
 	_start_h = course.height_at_z(_start_z)
 	_end_h = course.height_at_z(_end_z)
+	_end_x = course.x_at_z(_end_z)
+
+
+## Place the mountain (call after setting peak_height).
+func place_peak() -> void:
+	if peak_height <= 0.0:
+		return
+	# On the side where the land already rises at the start.
+	_peak_side = 1.0 if _tilt.get_noise_1d(_start_z) >= 0.0 else -1.0
+	_peak = Vector2(course.x_at_z(_start_z) + _peak_side * 1500.0, _start_z - 400.0)
+
+
+## The mountain's own height here (its slopes reach about 3 km out), and how much of it
+## there is at this z (it fades out along the run).
+func _peak_at(x: float, z: float) -> Vector2:
+	var dx := x - _peak.x
+	var dz := (z - _peak.y) * 0.7 # a little stretched along the course
+	var d := sqrt(dx * dx + dz * dz)
+	var m := peak_height * (1.0 - 0.85 * smoothstep(0.0, 2600.0, d)) - 0.15 * peak_height * smoothstep(1800.0, 3200.0, d)
+	# Only over the first part of the ride: gone well before the coast.
+	return Vector2(m, 1.0 - smoothstep(lerpf(_start_z, _end_z, 0.3), lerpf(_start_z, _end_z, 0.6), z))
 
 
 ## Things that only depend on z, worked out once per row of the height grid.
@@ -98,10 +126,30 @@ func height_in_row(x: float, r: PackedFloat32Array) -> float:
 	# On the low side the land falls away to open views over the lowland and the sea.
 	h += r[3] * 650.0 * tanh(lat / 650.0)
 	h += smoothstep(900.0, 2800.0, absf(vlat)) * ridge_height * (0.6 + 0.4 * r[2])
+	if peak_height > 0.0:
+		# Blend up into the mountain (a soft maximum, so there is no crease), keeping it
+		# well clear of the road itself.
+		var pk := _peak_at(x, z)
+		if pk.y > 0.0:
+			var m := pk.x + hills * 0.6
+			var k := 80.0
+			var hh := clampf(0.5 + 0.5 * (m - h) / k, 0.0, 1.0)
+			var hb := lerpf(h, m, hh) + k * hh * (1.0 - hh)
+			# Near the road it can only rise as a slope from the road's edge, never a canyon.
+			hb = minf(hb, maxf(h, r[0] + 0.6 * maxf(side - 30.0, 0.0)))
+			h = lerpf(h, maxf(h, hb), pk.y)
 	# The coast: the land sinks under the sea past the end of the road.
-	var beyond := _end_z - z + 60.0 + _coast.get_noise_1d(x) * 60.0
+	# (Starts a little past the end of the road, so the road never ends on a causeway.)
+	var beyond := _end_z - z - 110.0 + _coast.get_noise_1d(x) * 50.0
 	if beyond > -80.0:
 		h = lerpf(h, sea_level - 28.0, smoothstep(-80.0, 160.0, beyond))
+	# Where the road ends the land takes the shape of the town's beach and bay (the same
+	# shoreline as Town.shore), low enough for the seafront road to run on above it.
+	var lz := z - _end_z
+	if lz < 160.0:
+		var q := (30.0 + 0.42 * lz + 70.0 * sin(lz / 230.0)) - (x - _end_x)
+		var beach := lerpf(2.4, -14.0, smoothstep(0.0, 30.0, -q)) if q < 0.0 else 2.4 + 0.012 * maxf(q - 40.0, 0.0)
+		h = lerpf(h, minf(h, beach), smoothstep(160.0, 40.0, lz))
 	return h
 
 
