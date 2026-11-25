@@ -34,7 +34,7 @@ enum Style { CLOSE, WIDE, VERY_CLOSE }
 @export var end_orbit_seconds := 60.0
 ## How far from the rider's head the end orbit sits (close: the rider fills about a third
 ## of the screen).
-@export var end_distance := 2.8
+@export var end_distance := 4.5
 @export var end_fov := 58.0
 
 var rider: Rider

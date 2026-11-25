@@ -439,8 +439,9 @@ func _on_finished() -> void:
 		await get_tree().create_timer(0.5 * Engine.time_scale).timeout
 		get_tree().quit()
 		return
-	_snap_later("ending", 8.0)
-	_snap_later("ending_orbit", 30.0)
+	_snap_later("ending_wave", 2.0)
+	_snap_later("ending_orbit1", 15.0)
+	_snap_later("ending_orbit2", 35.0)
 	if _autoplay and _shots_dir == "":
 		await get_tree().create_timer(3.0 * Engine.time_scale).timeout
 		_start_ride()
@@ -511,7 +512,9 @@ func _process(delta: float) -> void:
 				push = 0.0 # coast in and stay at the end
 		if _rider.has_arrived:
 			# The ride is over: the path steers. Lean keys and drags turn the close orbit.
-			_camera.end_drag(Vector2(-lean * 1.2 * delta, 0.0) + Vector2(-_look_drag.x, _look_drag.y))
+			var turn := Vector2(-lean * 1.2 * delta, 0.0) + Vector2(-_look_drag.x, _look_drag.y)
+			if turn != Vector2.ZERO:
+				_camera.end_drag(turn)
 			lean = 0.0
 		elif _rider.mode == Rider.Mode.OFF:
 			# Off the board: lean keys and drags look around instead.

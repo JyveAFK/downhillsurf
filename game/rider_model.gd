@@ -214,9 +214,10 @@ func _pose_tree() -> void:
 
 # --- The placeholder figure ---------------------------------------------------------------
 
-## When the rider sits down after stepping off (later at the end, after the wave).
+## When the rider sits down after stepping off (at the end they stay standing, taking in
+## the view).
 func _sit_time() -> float:
-	return sit_after + (celebrate_time + 4.0 if ending else 0.0)
+	return 1e9 if ending else sit_after
 
 
 func _pose_placeholder() -> void:
