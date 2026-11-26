@@ -29,7 +29,21 @@ var _finish_was := false
 var finish_card_seconds := 7.0
 var _corner: Label
 var _debug: Label
-var _dial: SpeedDial
+## The speedometer: a SpeedDial3D (or any 3D scene, or a 2D Control). See use_dial().
+var _dial: Node
+var _dial_box: Control
+var _dial_view: SubViewport
+var _dial_cam: Camera3D
+var _dial_env: Environment
+var _root: Control
+## The 3D dial lives on its own render layer, far above the world, seen by its own camera
+## in a little viewport: it shares the world's sun, and copies its sky light every frame.
+const DIAL_LAYER := 20
+const DIAL_SPOT := Vector3(0.0, 6000.0, 0.0)
+## A slight turn of the 3D dial (degrees: yaw, pitch) so it catches the light like an object.
+var dial_tilt := Vector2(-14.0, 8.0)
+## How much brighter than the world's sky light the dial's shade is.
+var dial_fill := 1.5
 var _touch_hint: Control
 var _touches := {} # touch index -> [zone, position]
 var _touch_held := {}
@@ -63,11 +77,7 @@ func _ready() -> void:
 	_corner.add_theme_font_size_override("font_size", 18)
 	_corner.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
 	root.add_child(_corner)
-	_dial = SpeedDial.new()
-	_dial.position = Vector2(16, 12)
-	_dial.size = Vector2(150, 150)
-	_dial.visible = false
-	root.add_child(_dial)
+	_root = root
 
 	_debug = Label.new()
 	_debug.position = Vector2(18, 172)
@@ -288,8 +298,99 @@ func set_corner(text: String) -> void:
 
 ## The speed dial: shown while riding (speed in km/h), hidden with a negative speed.
 func set_speed(kmh: float) -> void:
-	_dial.visible = kmh >= 0.0
-	_dial.kmh = maxf(kmh, 0.0)
+	if _dial == null:
+		use_dial(null)
+	var on := kmh >= 0.0
+	if _dial_box.visible != on:
+		_dial_box.visible = on
+		if _dial_view != null:
+			_dial_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+	if "kmh" in _dial:
+		_dial.set("kmh", maxf(kmh, 0.0))
+
+
+## Puts the speed dial scene up in the top-left corner: a 3D scene (PropSet `speed_dial`,
+## or game/speed_dial_3d.tscn when null) lit by the world, or a 2D Control shown as it is.
+func use_dial(scene: PackedScene) -> void:
+	if _dial_box != null:
+		_dial_box.queue_free()
+	_dial_view = null
+	_dial_cam = null
+	if scene == null:
+		scene = load("res://game/speed_dial_3d.tscn")
+	_dial = scene.instantiate()
+	var spot := Rect2(16, 12, 150, 150)
+	if _dial is Control:
+		_dial_box = _dial as Control
+		_dial_box.position = spot.position
+		_dial_box.size = spot.size
+		_dial_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_dial_box.visible = false
+		_root.add_child(_dial_box)
+		return
+	# Rendered at twice its size on screen, so it stays crisp when the window is scaled up.
+	_dial_view = SubViewport.new()
+	_dial_view.size = Vector2i(320, 320)
+	_dial_view.transparent_bg = true
+	_dial_view.msaa_3d = Viewport.MSAA_DISABLED if GameSettings.phone() else Viewport.MSAA_4X
+	_dial_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_dial_env = Environment.new()
+	_dial_env.background_mode = Environment.BG_CLEAR_COLOR
+	_dial_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_dial_cam = Camera3D.new()
+	_dial_cam.fov = 30.0
+	_dial_cam.near = 0.5
+	_dial_cam.far = 10.0
+	_dial_cam.cull_mask = 1 << (DIAL_LAYER - 1)
+	_dial_cam.environment = _dial_env
+	_dial_view.add_child(_dial_cam)
+	_dial_view.add_child(_dial)
+	if _dial is Node3D:
+		(_dial as Node3D).position = DIAL_SPOT
+	_dial_layer(_dial)
+	_dial.child_entered_tree.connect(func(_n: Node) -> void: _dial_layer.call_deferred(_dial))
+	var tex := TextureRect.new()
+	tex.texture = _dial_view.get_texture()
+	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tex.position = spot.position
+	tex.size = spot.size
+	tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tex.visible = false
+	tex.add_child(_dial_view)
+	_dial_box = tex
+	_root.add_child(tex)
+	_dial_cam.current = true
+
+
+func _dial_layer(n: Node) -> void:
+	if n is VisualInstance3D:
+		(n as VisualInstance3D).layers = 1 << (DIAL_LAYER - 1)
+	for c in n.get_children(true):
+		_dial_layer(c)
+
+
+## Turns the 3D dial with the view, so the sun moves across it as you ride round bends, and
+## gives it the world's current sky light.
+func _place_dial() -> void:
+	if _dial_cam == null or not _dial_box.visible:
+		return
+	var view := get_viewport().get_camera_3d()
+	if view == null:
+		return
+	var b := view.global_transform.basis.orthonormalized()
+	_dial_cam.global_transform = Transform3D(b, DIAL_SPOT + b.z * 2.3)
+	if _dial is Node3D:
+		var tilt := Basis(Vector3.UP, deg_to_rad(dial_tilt.x)) * Basis(Vector3.RIGHT, deg_to_rad(dial_tilt.y))
+		(_dial as Node3D).global_transform = Transform3D(b * tilt, DIAL_SPOT)
+	var env := view.get_world_3d().environment if view.get_world_3d() != null else null
+	if env != null:
+		_dial_env.ambient_light_color = env.ambient_light_color
+		# A little brighter than the world's, so the dial still reads when it is in shade.
+		_dial_env.ambient_light_energy = env.ambient_light_energy * dial_fill + 0.1
+		_dial_env.tonemap_mode = env.tonemap_mode
+		_dial_env.tonemap_exposure = env.tonemap_exposure
+		_dial_env.tonemap_white = env.tonemap_white
 
 
 func set_debug(text: String) -> void:
@@ -313,6 +414,7 @@ func toast(text: String) -> void:
 
 func _process(delta: float) -> void:
 	_process_touch_visibility()
+	_place_dial()
 	if _toast_time > 0.0:
 		_toast_time -= delta
 		_toast.modulate.a = clampf(_toast_time, 0.0, 1.0)

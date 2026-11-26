@@ -42,8 +42,10 @@ five minutes on the Towering and Steep mountains, and about sixteen on the Long 
 
 Speed has a soft top (`top_speed_kmh` on the Main node, 70 to start with): the air drags
 much harder as you near it, so you ease into it rather than hit a wall. Tucking runs a
-little past it. The speed shows as a dial in the top left (`game/speed_dial.gd`): no
-numbers, just ticks from 0 to 100 km/h and a needle.
+little past it. The speed shows as a dial in the top left: no
+numbers, just ticks from 0 to 100 km/h and a needle. It is a small 3D object
+(`game/speed_dial_3d.tscn`), lit by the same sun and sky light as the world, and it turns
+with your view so the light moves across it as you ride round bends.
 
 Braking also lets you turn tighter: the board digs its edges in, leans further and grips
 better the harder you brake (`brake_carve_lean`, `brake_carve_steer` on `Rider`), so you can
@@ -127,7 +129,7 @@ Morning, Afternoon (the original look), Magic hour, Moonlit night (moon, stars, 
 lit windows), and Sunset ride, which drifts from afternoon to magic hour as you ride down
 (`game/daylight.gd` holds the colours of each). Street lamps stand now and then along the
 road, more often by the cottages and on the way into the village, and all along the
-seafront; they glow at magic hour and at night, and the six nearest you cast real light.
+seafront (on low stone plinths on the sea side, where the beach drops away); they glow at magic hour and at night, and the six nearest you cast real light.
 
 ## Music
 
@@ -229,6 +231,7 @@ placeholder. `game/prop_set.gd` documents every slot; in short:
   rocks).
 - **Extras**: `special_scenes`, of which `special_count` (30) are dotted beside the road
   each run, picked from the seed.
+- **Screen**: `speed_dial`, the speedometer (see *The speed dial* below).
 - **Rider and board**: scenes of your own, or edit `game/rider_model.tscn` and
   `game/board.tscn` directly.
 
@@ -266,6 +269,20 @@ Put the top of the board under a node named `Deck`: only the deck tilts into a l
 `max_deck_tilt` (14°, on the Board node), while the trucks and wheels stay level on the road
 and the rider leans fully. The `FootFront` / `FootBack` markers go under `Deck` so the feet
 ride with it. A board with no `Deck` node tilts as a whole, as before.
+
+### The speed dial
+
+Duplicate `game/speed_dial_3d.tscn` and add your meshes under its root (the built-in dial
+only shows while the root has no children of its own), then set it as `speed_dial` on your
+PropSet. The dial is about 1 unit across, centred on the origin, facing +Z (towards you).
+Put the needle under a node named `Needle`, with its origin at the pivot and pointing
+straight up (+Y): it turns about `needle_axis` from `zero_angle` (130°, bottom left, at
+0 km/h) to `full_angle` (-130°, bottom right, at `max_kmh`, 100). The dial's value is
+exposed as `value` (0 to 1) and `kmh`, set every frame; `shown` is the smoothed value the
+needle is at, and a script extending `SpeedDial3D` can override `_show(v)` to move more
+than the needle. It is drawn on render layer 20 by its own little camera (the main camera
+leaves that layer out), and `dial_tilt` on the HUD turns it slightly so it catches the
+light. A 2D Control scene works too (`game/speed_dial_2d.tscn` is the old flat dial).
 
 ### Hair
 

@@ -144,6 +144,7 @@ func _ready() -> void:
 	_camera.rider = _rider
 	_camera.near = 0.15
 	_camera.far = 30000.0
+	_camera.cull_mask &= ~(1 << (Hud.DIAL_LAYER - 1)) # the 3D speed dial has its own camera
 	add_child(_camera)
 	_camera.current = true
 	_camera.style = _camera_arg if _camera_arg >= 0 else GameSettings.camera_style
@@ -161,6 +162,7 @@ func _ready() -> void:
 	_hud.restart_requested.connect(func() -> void: _on_ride_requested(run_seed))
 	_hud.new_seed_requested.connect(func() -> void: _on_ride_requested(randi() % 100000))
 	_hud.title_requested.connect(_to_title)
+	_hud.use_dial(props.speed_dial if props != null else null)
 	_audio = RideAudio.new()
 	add_child(_audio)
 	_music = RideMusic.new()

@@ -54,6 +54,7 @@ func build(p_course: Course, p_field: WorldField, terrain_mat: Material, toon_ma
 	_build_promenade(road_mat)
 	_collect_road()
 	_build_square(toon_mat)
+	_build_lamp_plinths(toon_mat)
 	_place_landmark(toon_mat, props)
 	_place_boat(props)
 	_build_buildings(toon_mat, props)
@@ -297,7 +298,8 @@ func _build_promenade(material: Material) -> void:
 
 
 ## Where the seafront lamps stand (local to the town): on the sea side of the promenade,
-## facing the road (which is on each lamp's +X side).
+## facing the road (which is on each lamp's +X side). Each stands on a stone plinth just
+## above road level, so a lamp never sinks where the beach falls away below the road.
 func lamp_spots() -> Array[Transform3D]:
 	var out: Array[Transform3D] = []
 	var w := course.half_width + 0.35 + Road.VERGE_WIDTH + 0.6
@@ -309,11 +311,31 @@ func lamp_spots() -> Array[Transform3D]:
 		var fwd := (nxt - p).normalized()
 		var r := Vector3(-fwd.z, 0.0, fwd.x)
 		var foot := p + r * w
-		foot.y = minf(land_height(foot.x, foot.z), y) - 0.05
+		foot.y = y + LAMP_PLINTH_TOP
 		var x := -r
 		out.append(Transform3D(Basis(x, Vector3.UP, x.cross(Vector3.UP)), foot))
 		z -= 30.0
 	return out
+
+
+## How far the seafront lamps' plinths rise above the road.
+const LAMP_PLINTH_TOP := 0.15
+
+
+func _build_lamp_plinths(material: Material) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for xf in lamp_spots():
+		var foot := xf.origin
+		var bottom := minf(land_height(foot.x, foot.z), promenade_height()) - 0.6
+		var h := foot.y - bottom
+		Placeholders.box(st, Transform3D(xf.basis, Vector3(foot.x, bottom + h * 0.5, foot.z)), Vector3(0.7, h, 0.7), Color(0.66, 0.62, 0.57))
+	st.index()
+	var mi := MeshInstance3D.new()
+	mi.name = "LampPlinths"
+	mi.mesh = st.commit()
+	mi.material_override = material
+	add_child(mi)
 
 
 ## The end square: an open, paved space on the land side of the seafront where the ride
