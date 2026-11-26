@@ -13,7 +13,7 @@ var _world: TitleWorld
 
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
-		if arg == "--autoplay" or arg.begins_with("--tour=") or arg.begins_with("--shots="):
+		if arg == "--autoplay" or arg == "--demo" or arg.begins_with("--tour=") or arg.begins_with("--shots="):
 			get_tree().change_scene_to_file.call_deferred(MAIN)
 			return
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -72,6 +72,23 @@ func _ready() -> void:
 		_menu.visible = true
 		ride.grab_focus())
 	ride.grab_focus.call_deferred()
+
+
+## No input for a minute: start a ride that rides itself (the player can take over).
+var _idle := 0.0
+
+
+func _input(event: InputEvent) -> void:
+	if GameSettings.is_player_input(event):
+		_idle = 0.0
+
+
+func _process(delta: float) -> void:
+	_idle += delta
+	if _idle >= GameSettings.IDLE_SECONDS:
+		_idle = -INF
+		GameSettings.demo = true
+		_ride()
 
 
 func _ride() -> void:

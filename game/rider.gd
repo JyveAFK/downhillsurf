@@ -86,6 +86,13 @@ var tucked := false
 var pushing := false
 var off_time := 0.0
 var on_grass := 0.0 ## Metres past the white edge line (0 on the road).
+## How rough the ride is: 0 on the road, up to 1 rolling well out on the grass at speed
+## (drives the judder, the spray, the crunch and the dial's jitter).
+var rough := 0.0
+## Metres the board and rider jump up and down on rough ground, at full `rough`.
+@export var judder_height := 0.014
+var _sprays: Array[OffroadSpray] = []
+var _rough_rng := RandomNumberGenerator.new()
 
 var _lat_speed := 0.0
 var _lean_vel := 0.0
@@ -337,6 +344,12 @@ func _place() -> void:
 		if field != null:
 			y = maxf(y, field.height_at(origin.x, origin.z) + 0.02)
 		origin.y = minf(origin.y, y)
+	var grass := clampf(on_grass / 0.6, 0.0, 1.0) if mode == Mode.RIDE and not has_arrived else 0.0
+	rough = grass * clampf(speed / 4.0, 0.0, 1.0)
+	if rough > 0.0:
+		origin.y += _rough_rng.randf() * judder_height * rough
+	for sp in _sprays:
+		sp.set_strength(rough)
 	global_transform = Transform3D(b, origin)
 	if _lean_node == null:
 		return
@@ -403,6 +416,12 @@ func _build_model(props: PropSet) -> void:
 		_board = wrap
 	# The board stays level on the road (only its deck tilts); the rider leans.
 	add_child(_board)
+	_sprays.clear()
+	for x: float in [-0.13, 0.13]:
+		var sp := OffroadSpray.new()
+		sp.position = Vector3(x, 0.04, 0.34) # behind the back wheels
+		add_child(sp)
+		_sprays.append(sp)
 	var rider_scene: PackedScene = props.rider_model if props != null and props.rider_model != null else load("res://game/rider_model.tscn")
 	var m := rider_scene.instantiate()
 	if m is RiderModel:

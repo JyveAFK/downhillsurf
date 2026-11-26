@@ -113,6 +113,12 @@ func _ready() -> void:
 		_model.add_child(m)
 	_model.position = Vector3(0, Rider.DECK_HEIGHT, 0)
 	add_child(_model)
+	# The ride's off-road spray, drawn here out of sight under the road so its shader is
+	# compiled before the ride (no hitch the first time you run onto the grass).
+	var warm := OffroadSpray.new()
+	warm.position = Vector3(0, -0.8, 0.3)
+	add_child(warm)
+	warm.set_strength(0.5)
 
 	_camera = Camera3D.new()
 	_camera.fov = 52.0

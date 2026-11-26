@@ -14,6 +14,8 @@ extends Control
 @export var needle_response := 7.0
 
 var kmh := 0.0
+## How much the needle jitters (0 to 1), on rough ground.
+var jitter := 0.0
 var _shown := 0.0
 
 
@@ -25,6 +27,8 @@ func _process(delta: float) -> void:
 	var target := clampf(kmh, 0.0, max_kmh * 1.04)
 	if absf(target - _shown) > 0.02:
 		_shown = lerpf(_shown, target, 1.0 - exp(-delta * needle_response))
+		queue_redraw()
+	elif jitter > 0.0:
 		queue_redraw()
 
 
@@ -53,7 +57,7 @@ func _draw() -> void:
 		var d := Vector2(cos(a), sin(a))
 		draw_line(c + d * inner, c + d * (r - 5.0), tick_color, 3.5 if big else (2.2 if major else 1.4), true)
 	# The needle: a tapered arm with a little tail, and a hub.
-	var a := _angle(_shown)
+	var a := _angle(_shown + randf_range(-1.0, 1.0) * jitter * max_kmh * 0.025)
 	var d := Vector2(cos(a), sin(a))
 	var n := Vector2(-d.y, d.x)
 	var tip := c + d * (r - 10.0)

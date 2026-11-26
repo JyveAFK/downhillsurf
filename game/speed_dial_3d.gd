@@ -39,6 +39,10 @@ var kmh: float:
 
 ## The smoothed value the needle is showing now (0 to 1).
 var shown := 0.0
+## How much the needle jitters (0 to 1), on rough ground. Set by the HUD.
+var jitter := 0.0
+## The needle's swing at full jitter (as a fraction of the scale).
+@export var jitter_amount := 0.025
 var _needle: Node3D
 var _needle_rest := Basis()
 var _built: Node3D
@@ -65,6 +69,8 @@ func _process(delta: float) -> void:
 func _show(v: float) -> void:
 	if _needle == null:
 		return
+	if jitter > 0.0 and not Engine.is_editor_hint():
+		v += randf_range(-1.0, 1.0) * jitter_amount * jitter
 	var a := deg_to_rad(lerpf(zero_angle, full_angle, v))
 	_needle.basis = Basis(needle_axis.normalized(), a) * _needle_rest
 
