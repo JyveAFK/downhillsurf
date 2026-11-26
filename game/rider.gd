@@ -99,6 +99,7 @@ var _stopped_for := 0.0
 var _lean_node: Node3D
 var _model: RiderModel
 var _board: Node3D
+var _wind := 0.0
 
 
 ## `props` may be null; its rider_model and board scenes are used when set.
@@ -343,6 +344,12 @@ func _place() -> void:
 	if _board != null:
 		_board.set("speed", speed)
 		_board.set("lean", lean)
+	# The riding wind, for hair (shaders/hair_ripple.gdshader) and anything else that
+	# wants it: the direction it blows (world space) and its strength from the speed.
+	var wind_dir := global_transform.basis.z # blowing back along the board (its nose is -Z)
+	var gust := clampf(speed / 18.0, 0.0, 1.0) if mode == Mode.RIDE else 0.0
+	_wind = lerpf(_wind, gust, 0.1)
+	RenderingServer.global_shader_parameter_set("rider_wind", Vector4(wind_dir.x, wind_dir.y, wind_dir.z, _wind))
 	if mode == Mode.OFF:
 		# Standing on the ground beside the board (it may be a little lower or higher),
 		# looking back up the road.
@@ -389,7 +396,13 @@ func _build_model(props: PropSet) -> void:
 	add_child(_lean_node)
 	var board_scene: PackedScene = props.board if props != null and props.board != null else load("res://game/board.tscn")
 	_board = board_scene.instantiate()
-	_lean_node.add_child(_board)
+	if not _board is Board:
+		# A plain scene: wrap it, so its Deck tilts and its wheels spin.
+		var wrap := Board.new()
+		wrap.add_child(_board)
+		_board = wrap
+	# The board stays level on the road (only its deck tilts); the rider leans.
+	add_child(_board)
 	var rider_scene: PackedScene = props.rider_model if props != null and props.rider_model != null else load("res://game/rider_model.tscn")
 	var m := rider_scene.instantiate()
 	if m is RiderModel:

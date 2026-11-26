@@ -8,13 +8,15 @@ signal changed
 enum Mountain { TOWERING, LONG, STEEP }
 enum PathWidth { THIN, MEDIUM, WIDE }
 enum TimeOfDay { MORNING, AFTERNOON, MAGIC_HOUR, NIGHT, SUNSET_RIDE }
-enum Detail { LOW, MEDIUM, HIGH }
+enum Detail { LOW, MEDIUM, HIGH, PHONE }
+enum Touch { AUTO, ON, OFF }
 
 const MOUNTAIN_NAMES := ["Towering", "Long", "Steep"]
 const PATH_NAMES := ["Thin path", "Medium road", "Wide road"]
 const TIME_NAMES := ["Morning", "Afternoon", "Magic hour", "Moonlit night", "Sunset ride"]
 const CAMERA_NAMES := ["Close", "Wide in hairpins", "Very close", "Tight"]
-const DETAIL_NAMES := ["Low", "Medium", "High"]
+const DETAIL_NAMES := ["Low", "Medium", "High", "Phone"]
+const TOUCH_NAMES := ["Auto (touch screens)", "Always on", "Off"]
 ## Actions the player can rebind, with their names on the options screen.
 const ACTIONS := {
 	"lean_left": "Lean left", "lean_right": "Lean right", "brake": "Brake",
@@ -34,6 +36,12 @@ var depth_blur := true
 var speed_blur := true
 var detail: int = Detail.MEDIUM
 var fullscreen := false
+## On-screen touch controls: Auto shows them only on a touch screen (phone, tablet, or a
+## phone or tablet's browser), never on a plain desktop.
+var touch_controls: int = Touch.AUTO
+## Steer by tilting the phone (touch devices; in a browser it needs https, and iPhones ask
+## for permission).
+var tilt_steering := false
 
 # --- The next ride ---
 var ride_seed := 2026
@@ -50,13 +58,35 @@ func _ready() -> void:
 	for a in ACTIONS:
 		_default_events[a] = InputMap.action_get_events(a).duplicate()
 	_make_buses()
+	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
+		detail = Detail.PHONE # a phone's first run starts light (saved settings win)
 	load_settings()
 	apply()
 
 
 ## Tree and grass amount for the detail setting.
 func detail_factor() -> float:
-	return [0.5, 1.0, 1.35][detail]
+	return [0.5, 1.0, 1.35, 0.3][detail]
+
+
+## True when the on-screen touch controls should show.
+func touch_shown() -> bool:
+	if touch_controls == Touch.ON:
+		return true
+	return touch_controls == Touch.AUTO and DisplayServer.is_touchscreen_available()
+
+
+## The Phone detail preset turns off the heavier effects.
+func phone() -> bool:
+	return detail == Detail.PHONE
+
+
+func speed_blur_on() -> bool:
+	return speed_blur and not phone()
+
+
+func depth_blur_on() -> bool:
+	return depth_blur and not phone()
 
 
 func apply() -> void:
@@ -80,6 +110,8 @@ func save_settings() -> void:
 	cf.set_value("view", "camera_style", camera_style)
 	cf.set_value("view", "end_camera_distance", end_camera_distance)
 	cf.set_value("view", "depth_blur", depth_blur)
+	cf.set_value("controls_touch", "mode", touch_controls)
+	cf.set_value("controls_touch", "tilt", tilt_steering)
 	cf.set_value("view", "speed_blur", speed_blur)
 	cf.set_value("view", "detail", detail)
 	cf.set_value("view", "fullscreen", fullscreen)
@@ -100,6 +132,8 @@ func load_settings() -> void:
 		volume[bus] = float(cf.get_value("volume", bus, volume[bus]))
 	camera_style = int(cf.get_value("view", "camera_style", camera_style))
 	depth_blur = bool(cf.get_value("view", "depth_blur", depth_blur))
+	touch_controls = clampi(int(cf.get_value("controls_touch", "mode", touch_controls)), 0, 2)
+	tilt_steering = bool(cf.get_value("controls_touch", "tilt", tilt_steering))
 	end_camera_distance = clampf(float(cf.get_value("view", "end_camera_distance", end_camera_distance)), END_CAMERA_RANGE.x, END_CAMERA_RANGE.y)
 	speed_blur = bool(cf.get_value("view", "speed_blur", speed_blur))
 	detail = int(cf.get_value("view", "detail", detail))
@@ -109,7 +143,7 @@ func load_settings() -> void:
 	path_width = int(cf.get_value("ride", "path_width", path_width))
 	time_of_day = int(cf.get_value("ride", "time_of_day", time_of_day))
 	for a in ACTIONS:
-		var events = cf.get_value("controls", a, null)
+		var events = cf.get_value("controls", a, null) if cf.has_section_key("controls", a) else null
 		if events is Array and not events.is_empty():
 			InputMap.action_erase_events(a)
 			for e in events:

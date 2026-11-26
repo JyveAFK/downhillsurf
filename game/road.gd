@@ -24,11 +24,11 @@ const VERGE_DROP := 0.7
 
 var course: Course
 var field: WorldField
-var road_material: ShaderMaterial
-var concrete_material: ShaderMaterial
-var rail_material: ShaderMaterial
-var lamp_material: ShaderMaterial
-var tube_material: ShaderMaterial
+var road_material: Material
+var concrete_material: Material
+var rail_material: Material
+var lamp_material: Material
+var tube_material: Material
 var path_width := 2 ## GameSettings.PathWidth
 var rail_style := RailStyle.METAL
 ## Optional: your own railing (see PropSet). Null uses the built-in style.

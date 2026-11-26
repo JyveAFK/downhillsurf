@@ -125,7 +125,7 @@ func _ready() -> void:
 	_daylight.env = ($WorldEnvironment as WorldEnvironment).environment
 	_daylight.sky = _daylight.env.sky.sky_material as ShaderMaterial
 	_daylight.clouds = _mats.cloud
-	_daylight.water = _mats.water
+	_daylight.water = _mats.water as ShaderMaterial # (null for a material of your own that isn't a shader)
 	_daylight.afternoon_elevation = sun_elevation
 	_daylight.afternoon_azimuth = sun_azimuth
 	_world = Node3D.new()
@@ -148,7 +148,13 @@ func _ready() -> void:
 	_camera.current = true
 	_camera.style = _camera_arg if _camera_arg >= 0 else GameSettings.camera_style
 	_camera.end_distance = _endcam_arg if _endcam_arg > 0.0 else GameSettings.end_camera_distance
-	_camera.depth_blur = GameSettings.depth_blur
+	_camera.depth_blur = GameSettings.depth_blur_on()
+	if GameSettings.phone():
+		# Phone preset: lighter shadows, no multisampling, no glow.
+		($Sun as DirectionalLight3D).directional_shadow_max_distance = 60.0
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+		($WorldEnvironment as WorldEnvironment).environment.glow_enabled = false
+		_camera.far = 15000.0
 	_hud = Hud.new()
 	add_child(_hud)
 	_hud.resume_requested.connect(_resume)
@@ -209,6 +215,18 @@ func _make_materials() -> void:
 	_mats.grass = _shader_mat("res://shaders/foliage.gdshader")
 	_mats.grass.set_shader_parameter("sway", 0.08)
 	_mats.grass.set_shader_parameter("sway_height", 1.0)
+	# Materials of your own from the PropSet replace the built-in ones (see prop_set.gd).
+	if props != null:
+		for slot: String in ["road", "concrete", "tube", "rail", "terrain", "water"]:
+			var m: Material = props.get(slot + "_material")
+			if m != null:
+				_mats[slot] = m
+
+
+## Sets a shader uniform when the material is a shader (your own materials may not be).
+static func _param(m: Material, uniform: String, value: Variant) -> void:
+	if m is ShaderMaterial:
+		(m as ShaderMaterial).set_shader_parameter(uniform, value)
 
 
 func _shader_mat(path: String) -> ShaderMaterial:
@@ -280,10 +298,10 @@ func _build(p_seed: int) -> void:
 		road.rail_post = props.rail_post
 		road.rail_post_spacing = props.rail_post_spacing
 		road.end_structure = props.end_structure
-	_mats.road.set_shader_parameter("half_width", course.half_width)
-	_mats.road.set_shader_parameter("centre_line", 1.0 if path_width == 2 else 0.0)
-	_mats.road.set_shader_parameter("edge_lines", 0.0 if path_width == 0 else 1.0)
-	_mats.road.set_shader_parameter("gravel", 1.0 if path_width == 0 else 0.0)
+	_param(_mats.road, "half_width", course.half_width)
+	_param(_mats.road, "centre_line", 1.0 if path_width == 2 else 0.0)
+	_param(_mats.road, "edge_lines", 0.0 if path_width == 0 else 1.0)
+	_param(_mats.road, "gravel", 1.0 if path_width == 0 else 0.0)
 	road.road_material = _mats.road
 	road.concrete_material = _mats.concrete
 	road.rail_material = _mats.rail
@@ -333,9 +351,9 @@ func _build(p_seed: int) -> void:
 	_world.add_child(_sea)
 	_sea_coast = SeaCoast.new()
 	await _sea_coast.build(land, get_tree(), _progress)
-	_mats.water.set_shader_parameter("coast_tex", _sea_coast.texture)
+	_param(_mats.water, "coast_tex", _sea_coast.texture)
 	var r := _sea_coast.rect
-	_mats.water.set_shader_parameter("coast_rect", Vector4(r.position.x, r.position.y, r.size.x, r.size.y))
+	_param(_mats.water, "coast_rect", Vector4(r.position.x, r.position.y, r.size.x, r.size.y))
 	var clouds := Clouds.new()
 	clouds.material = _mats.cloud
 	_world.add_child(clouds)
@@ -418,7 +436,7 @@ func _resume() -> void:
 	# Settings may have changed in the options.
 	_camera.style = GameSettings.camera_style
 	_camera.end_distance = GameSettings.end_camera_distance
-	_camera.depth_blur = GameSettings.depth_blur
+	_camera.depth_blur = GameSettings.depth_blur_on()
 
 
 func _to_title() -> void:
@@ -508,7 +526,7 @@ func _process(delta: float) -> void:
 		_music.in_tunnel = true # hushed while paused
 		return
 	if state == State.RIDING:
-		var lean := Input.get_axis("lean_left", "lean_right") + _hud.touch_lean
+		var lean := clampf(Input.get_axis("lean_left", "lean_right") + _hud.touch_lean + _hud.tilt_lean(), -1.0, 1.0)
 		var brake := Input.get_action_strength("brake") + _hud.touch_brake
 		var push := Input.get_action_strength("push") + _hud.touch_push
 		if _autoplay:
@@ -555,7 +573,7 @@ func _process(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("tunnel_dark", dark)
 	if town:
 		town.update(delta, _camera, ride_s, _rider.world_position())
-		_mats.water.set_shader_parameter("town_offset", town.position)
+		_param(_mats.water, "town_offset", town.position)
 		var inland := town.inland_distance(_camera.global_position)
 		_surf_near = 1.0 - smoothstep(40.0, 600.0, inland)
 	_audio.update(delta, _rider.speed if state == State.RIDING else 0.0, dark > 0.5)
@@ -568,7 +586,7 @@ func _process(delta: float) -> void:
 	if state == State.RIDING:
 		var coastal := maxf(_surf_near, smoothstep(0.82, 0.95, ride_s / course.length))
 		_birds.update(delta, _rider.world_position(), _rider.course.forward(_rider.s), coastal)
-	var blur := clampf((_rider.speed - 7.0) / 10.0, 0.0, 1.0) if GameSettings.speed_blur and state == State.RIDING else 0.0
+	var blur := clampf((_rider.speed - 7.0) / 10.0, 0.0, 1.0) if GameSettings.speed_blur_on() and state == State.RIDING else 0.0
 	_hud.set_blur(blur)
 	_hud.set_speed(_rider.speed * 3.6 if state == State.RIDING else -1.0)
 	var hint := ""

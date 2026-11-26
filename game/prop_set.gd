@@ -60,6 +60,24 @@ extends Resource
 ## placeholder sailing boat.
 @export var ending_boat: PackedScene
 
+@export_group("Materials")
+## Materials of your own for the built-in surfaces. Empty = the built-in toon look.
+## Any material works (StandardMaterial3D, ORMMaterial3D, or a ShaderMaterial). A shader
+## of your own may declare any of the built-in shader's uniforms to receive them too: the
+## road gets half_width, centre_line, edge_lines and gravel (see shaders/road.gdshader); the
+## water gets coast_tex, coast_rect, town_offset and the time of day's colours (see
+## shaders/water.gdshader). UVs: the road's are x = metres across from the middle, y = metres
+## along; the terrain has none (use world position / triplanar).
+@export var road_material: Material
+## Tunnel portals, the finish arch's concrete.
+@export var concrete_material: Material
+## The inside of the tunnels.
+@export var tube_material: Material
+## The built-in railings (a rail_section mesh of your own keeps its own material instead).
+@export var rail_material: Material
+@export var terrain_material: Material
+@export var water_material: Material
+
 @export_group("Extras")
 ## A few dozen of these are scattered beside the road for flavour, from the seed.
 @export var special_scenes: Array[PackedScene] = []
