@@ -6,7 +6,11 @@ assets (every model, the clouds, the wind, the surf and the music are made at st
 
 Open the project in Godot 4.5 and press Play. The boot splash (`LuvDGodot.png`) shows while
 the title screen (`game/title.tscn`) loads; there you pick the seed, the mountain, the path
-and the time of day, and Ride. Options sets the volumes (master, music, wind, surf), the
+and the time of day, and Ride. Behind the menu the rider rolls very slowly along a looping
+ridge road at the top of a mountain while the camera circles round them
+(`game/title_world.gd`, a small world of its own so the title loads fast). It follows the
+time of day and path you pick, live. Its roll speed, orbit time and distance are exports
+on the `TitleWorld` node. Options sets the volumes (master, music, wind, surf), the
 controls (keys and pad), the camera, speed blur, detail and fullscreen; they are saved to
 `user://settings.cfg`. Running `game/main.tscn` on its own (F6) rides the last choices, or
 the ones on the Main node with `override_choices` ticked.
@@ -15,15 +19,22 @@ the ones on the Main node with `override_choices` ticked.
 
 | Control | Keyboard / pad | Touch |
 | --- | --- | --- |
-| Lean | A / D, arrow keys, left stick | hold the left or right third of the screen |
-| Brake | S, Down, Space, pad A / right trigger | hold the lower middle, or both sides |
-| Push off (slow) / tuck (fast) | W, Up, pad X | hold the upper middle |
-| Camera: close / wide in hairpins / very close / tight | C, pad Y | |
+| Lean | A / D, arrow keys, left stick | hold the left or right half of the screen (or tilt the phone) |
+| Brake | S, Down, Space, pad A / right trigger | BRAKE button, bottom left |
+| Push off (slow) / tuck (fast) | W, Up, pad X | PUSH button, bottom right |
+| Camera: close / wide in hairpins / very close / tight | C, pad Y | CAM button, top middle |
+| Menu | Esc, pad Start | II button, top middle |
 | Restart / new seed | R / N | |
 | Mute / speed blur / info | M / B / F3 | |
-| Menu (resume, restart, new seed, options, title) | Esc, pad Start | |
+| Menu (resume, restart, new seed, options, title) | Esc, pad Start | II |
 
 Every control except R, N, M, B and F3 can be changed in Options.
+
+The touch controls are drawn only when they are wanted: Options, Touch controls is *Auto*
+(shown on a touch screen, including a phone's web browser), *Always on* or *Off*, so the
+desktop game never sees them. *Tilt the phone to steer* (off to start with) adds the
+phone's tilt to the lean. They are plain multi-touch input drawn by `game/hud.gd`, so they
+work the same in a web build.
 
 Letting go of the controls still rides the road: the rider leans into bends by themselves
 (`assist` on `Rider`), and eases off a little before hairpins. A hands-off run takes about
@@ -249,7 +260,34 @@ off_time are set every frame).
 `game/board.tscn`: add your meshes under the Board node (origin on the ground under the
 middle, nose along -Z, deck top about 0.13 m up). Nodes named `Wheel...` are spun round
 their local X axis as you roll (put each wheel's pivot at its centre). Particles, lights and
-decals are welcome; they lean with the board.
+decals are welcome.
+
+Put the top of the board under a node named `Deck`: only the deck tilts into a lean, up to
+`max_deck_tilt` (14°, on the Board node), while the trucks and wheels stay level on the road
+and the rider leans fully. The `FootFront` / `FootBack` markers go under `Deck` so the feet
+ride with it. A board with no `Deck` node tilts as a whole, as before.
+
+### Hair
+
+`shaders/hair_ripple.gdshader` is a toon-lit material for your own hair or ponytail: as you
+ride, the strands stream back and ripple gently, and hang loose when you stop. Make a
+ShaderMaterial with it and put your hair texture in `albedo_texture`. It needs a root-to-tip
+weight: paint vertex colour red from 0 at the root to 1 at the tip (`weight_source` can read
+vertex alpha, UV2.y or UV.y instead, and `flip_weight` turns it round). `stream_amount`,
+`ripple_amount`, `ripple_speed`, `ripple_length` and `idle_amount` set how much it moves.
+
+The wind comes from the rider: the global shader parameter `rider_wind` (xyz = the way the
+wind blows past the rider, w = 0 when stopped to 1 at about 65 km/h), set every frame in
+`game/rider.gd`, so anything else can use it too.
+
+### Materials
+
+The `Materials` group on a PropSet replaces the built-in look of the `road_material`
+(the road surface), `concrete_material` (tunnel portals and the built-in finish arch), `tube_material`
+(tunnel lining), `rail_material` (guardrails), `terrain_material` and `water_material`.
+Any Material works (a StandardMaterial3D or your own ShaderMaterial); an empty slot keeps
+the built-in one. The built-in materials are set up in `_make_materials()` in
+`game/main.gd`. Time-of-day colours are only sent to the built-in road and sea shaders.
 
 Tunnel portals are placeholder concrete for now. The tube runs `Road.PORTAL_OUT` metres
 out past each end of the hill, and the portal stands there: a face with short wing walls out
@@ -275,8 +313,10 @@ Made on Forward+ (desktop). Everything also runs on the Compatibility renderer u
 web and many phones (`godot --rendering-method gl_compatibility --path .`), with no
 features removed: no compute shaders, compositor effects or 3D textures. When a web build
 has no threads, the world is built on the main thread a few milliseconds per frame instead
-(a slower loading bar, same world). For phones and the web, lower `grass_density` and
-`tree_density` on a PropSet if needed. No export presets are included yet.
+(a slower loading bar, same world). Detail has a *Phone* preset (fewer trees and
+grass, short shadows, no MSAA, glow or speed and depth blur, a nearer far plane); a phone or
+mobile browser starts on it the first time. For more, lower `grass_density` and
+`tree_density` on a PropSet. No export presets are included yet.
 
 ## Testing
 
@@ -285,7 +325,9 @@ Command-line options (after `--`): `--seed=N`, `--autoplay` (ride hands-off with
 (save stills at those points of the run and quit), `--wide` / `--very-close` (start with
 that camera), `--offroad=0.3` (autoplay steers off onto the grass at 30% of the run, to
 test stepping off and hopping back on), `--mountain=towering|long|steep`,
-`--path=thin|medium|wide`, `--time=morning|afternoon|magic|night|sunset`. With any of
+`--path=thin|medium|wide`, `--time=morning|afternoon|magic|night|sunset`, `--tight`,
+`--endcam=M` (end orbit distance), and on the title screen `--title-yaw=DEG` (start the
+orbit there). With any of
 `--autoplay`, `--tour` or `--shots` the title screen is skipped. A tour point can be written
 `0.5@120` to look round from there as if stepped off (degrees). A run prints where its
 hairpins and tunnels fall.

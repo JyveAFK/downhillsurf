@@ -87,7 +87,7 @@ func _ready() -> void:
 			GameSettings.fullscreen = on
 			_changed())
 		left.add_child(fs)
-	left.add_child(Ui.text("Detail changes the amount of trees and grass on the next ride.", 15))
+	left.add_child(Ui.text("Detail changes the amount of trees and grass on the next ride.\nPhone: fewer trees, no blur effects, shorter shadows.", 15))
 
 	right.add_child(Ui.text("Controls", 26))
 	right.add_child(Ui.text("Click one, then press the new key or pad button.", 15))
@@ -98,6 +98,16 @@ func _ready() -> void:
 		b.pressed.connect(_start_rebind.bind(a, b))
 		_bind_buttons[a] = b
 		right.add_child(Ui.row(GameSettings.ACTIONS[a], b, 170.0))
+	right.add_child(Ui.row("Touch controls", Ui.options(GameSettings.TOUCH_NAMES, GameSettings.touch_controls, func(i: int) -> void:
+		GameSettings.touch_controls = i
+		_changed()), 170.0))
+	var tilt := CheckBox.new()
+	tilt.text = "Tilt the phone to steer"
+	tilt.button_pressed = GameSettings.tilt_steering
+	tilt.toggled.connect(func(on: bool) -> void:
+		GameSettings.tilt_steering = on
+		_changed())
+	right.add_child(tilt)
 	right.add_child(Ui.button("Reset controls", func() -> void:
 		GameSettings.reset_controls()
 		_changed()))

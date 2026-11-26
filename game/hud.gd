@@ -31,7 +31,8 @@ var _corner: Label
 var _debug: Label
 var _dial: SpeedDial
 var _touch_hint: Control
-var _touches := {} # index -> Vector2 screen fraction
+var _touches := {} # touch index -> [zone, position]
+var _touch_held := {}
 var _cover: ColorRect
 var _hint: Label
 var _toast: Label
@@ -89,7 +90,7 @@ func _ready() -> void:
 		_menu.visible = false
 		_options.visible = true, 46.0))
 	mv.add_child(Ui.button("Title screen", func() -> void: title_requested.emit(), 46.0))
-	mv.add_child(_text("Lean: A / D or Left / Right    Brake: S, Down or Space\nW or Up: push off when slow, tuck when rolling\nRun out onto the grass to stop and step off; W hops back on\nPhone: touch left / right to lean, middle low to brake, middle high to push\nC camera · R restart · N new seed · M mute · B blur · F3 info · Esc menu", 16))
+	mv.add_child(_text("Lean: A / D or Left / Right    Brake: S, Down or Space\nW or Up: push off when slow, tuck when rolling\nRun out onto the grass to stop and step off; W hops back on\nTouch: hold the left / right half to lean, BRAKE and PUSH in the bottom corners\nC camera · R restart · N new seed · M mute · B blur · F3 info · Esc menu", 16))
 	_menu.visible = false
 	_menu.custom_minimum_size = Vector2(560, 0)
 	_options = OptionsMenu.new()
@@ -311,6 +312,7 @@ func toast(text: String) -> void:
 
 
 func _process(delta: float) -> void:
+	_process_touch_visibility()
 	if _toast_time > 0.0:
 		_toast_time -= delta
 		_toast.modulate.a = clampf(_toast_time, 0.0, 1.0)
@@ -322,46 +324,110 @@ func set_blur(amount: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if is_menu_open():
+	if is_menu_open() or not GameSettings.touch_shown():
+		if not _touches.is_empty():
+			_touches.clear()
+			_update_touch()
 		return
+	var view := get_viewport().get_visible_rect().size
 	if event is InputEventScreenTouch:
-		_touch_hint.visible = true
 		if event.pressed:
-			_touches[event.index] = event.position / get_viewport().get_visible_rect().size
+			var zone := _zone_at(event.position, view)
+			_touches[event.index] = [zone, event.position]
+			if zone == "pause" or zone == "camera":
+				_tap_action(zone)
 		else:
 			_touches.erase(event.index)
 		_update_touch()
-	elif event is InputEventScreenDrag:
-		_touches[event.index] = event.position / get_viewport().get_visible_rect().size
+	elif event is InputEventScreenDrag and _touches.has(event.index):
+		var t: Array = _touches[event.index]
+		if t[0] == "left" or t[0] == "right":
+			t[0] = "left" if event.position.x < view.x * 0.5 else "right"
+		t[1] = event.position
 		_update_touch()
 
 
+## The on-screen buttons, in pixels: [centre, radius].
+func _buttons(view: Vector2) -> Dictionary:
+	var big := clampf(view.y * 0.13, 56.0, 130.0)
+	var small := clampf(view.y * 0.045, 24.0, 44.0)
+	return {
+		"brake": [Vector2(big * 1.35, view.y - big * 1.35), big],
+		"push": [Vector2(view.x - big * 1.35, view.y - big * 1.35), big],
+		"pause": [Vector2(view.x * 0.5 - small * 1.4, small * 1.6), small],
+		"camera": [Vector2(view.x * 0.5 + small * 1.4, small * 1.6), small],
+	}
+
+
+func _zone_at(p: Vector2, view: Vector2) -> String:
+	var b := _buttons(view)
+	for k: String in b:
+		var c: Vector2 = b[k][0]
+		if p.distance_to(c) < float(b[k][1]) * 1.15:
+			return k
+	return "left" if p.x < view.x * 0.5 else "right"
+
+
+func _tap_action(action: String) -> void:
+	for pressed: bool in [true, false]:
+		var e := InputEventAction.new()
+		e.action = action
+		e.pressed = pressed
+		Input.parse_input_event(e)
+
+
 func _update_touch() -> void:
-	var left := false
-	var right := false
-	var mid := false
-	var top := false
-	for p: Vector2 in _touches.values():
-		if p.x < 0.33:
-			left = true
-		elif p.x > 0.67:
-			right = true
-		elif p.y < 0.55:
-			top = true
-		else:
-			mid = true
-	touch_lean = (1.0 if right else 0.0) - (1.0 if left else 0.0)
-	touch_brake = 1.0 if mid or (left and right) else 0.0
-	touch_push = 1.0 if top else 0.0
-	if left and right:
-		touch_lean = 0.0
+	var held := {}
+	for t: Array in _touches.values():
+		held[t[0]] = true
+	touch_lean = (1.0 if held.has("right") else 0.0) - (1.0 if held.has("left") else 0.0)
+	touch_brake = 1.0 if held.has("brake") else 0.0
+	touch_push = 1.0 if held.has("push") else 0.0
+	_touch_held = held
 	_touch_hint.queue_redraw()
 
 
+## Steering from tilting the phone (when that option is on), -1..1.
+func tilt_lean() -> float:
+	if not GameSettings.tilt_steering or not GameSettings.touch_shown():
+		return 0.0
+	var g := Input.get_accelerometer()
+	if g == Vector3.ZERO:
+		return 0.0
+	# Sideways tilt of a landscape phone: the gravity's share across the screen.
+	var across := clampf(g.x / maxf(g.length(), 0.001), -1.0, 1.0)
+	var t := asin(across) / deg_to_rad(25.0) # about 25 degrees for a full lean
+	if absf(t) < 0.08:
+		return 0.0
+	return clampf(t, -1.0, 1.0)
+
+
 func _draw_touch_hint() -> void:
-	var size := _touch_hint.size
-	var c := Color(1, 1, 1, 0.12)
-	_touch_hint.draw_circle(Vector2(size.x * 0.12, size.y * 0.8), 60.0, c)
-	_touch_hint.draw_circle(Vector2(size.x * 0.88, size.y * 0.8), 60.0, c)
-	_touch_hint.draw_circle(Vector2(size.x * 0.5, size.y * 0.88), 44.0, c)
-	_touch_hint.draw_circle(Vector2(size.x * 0.5, size.y * 0.3), 44.0, c)
+	var view := _touch_hint.size
+	var font := ThemeDB.fallback_font
+	var b := _buttons(view)
+	for k: String in b:
+		var c: Vector2 = b[k][0]
+		var r: float = b[k][1]
+		var on := _touch_held.has(k)
+		_touch_hint.draw_circle(c, r, Color(1, 1, 1, 0.28 if on else 0.13))
+		_touch_hint.draw_arc(c, r, 0.0, TAU, 48, Color(1, 1, 1, 0.5), 2.0, true)
+		var label: String = {"brake": "BRAKE", "push": "PUSH", "pause": "II", "camera": "CAM"}[k]
+		var fs := int(r * (0.36 if r > 50.0 else 0.6))
+		var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, fs).x
+		_touch_hint.draw_string(font, c + Vector2(-w * 0.5, fs * 0.35), label, HORIZONTAL_ALIGNMENT_CENTER, -1, fs, Color(1, 1, 1, 0.85))
+	# The two lean halves: a soft chevron on each side, brighter while held.
+	for side: float in [-1.0, 1.0]:
+		var held := _touch_held.has("left" if side < 0.0 else "right")
+		var cx := view.x * (0.5 + side * 0.3)
+		var cy := view.y * 0.55
+		var s := view.y * 0.05
+		var col := Color(1, 1, 1, 0.35 if held else 0.14)
+		_touch_hint.draw_polyline(PackedVector2Array([Vector2(cx - side * s * 0.5, cy - s), Vector2(cx + side * s * 0.5, cy), Vector2(cx - side * s * 0.5, cy + s)]), col, 4.0, true)
+
+
+func _process_touch_visibility() -> void:
+	var want := GameSettings.touch_shown() and not is_menu_open() and not _cover.visible
+	if _touch_hint.visible != want:
+		_touch_hint.visible = want
+		_touch_hint.queue_redraw()

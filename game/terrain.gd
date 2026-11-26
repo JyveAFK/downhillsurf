@@ -11,7 +11,7 @@ const FAR_CHUNK := 1024.0
 const FAR_RES := 64.0
 const FAR_RADIUS := 9216.0
 
-var material: ShaderMaterial
+var material: Material
 
 var _jobs: Array = []
 var _results: Array = []

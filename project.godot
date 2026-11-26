@@ -70,6 +70,10 @@ textures/canvas_textures/default_texture_filter=1
 
 [shader_globals]
 
+rider_wind={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 0)
+}
 tunnel_dark={
 "type": "float",
 "value": 0.0
