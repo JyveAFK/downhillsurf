@@ -13,17 +13,32 @@ time of day and path you pick, live. Its roll speed, orbit time and distance are
 on the `TitleWorld` node. Options sets the volumes (master, music, wind, surf), the
 controls (keys and pad), the camera, speed blur, detail and fullscreen; they are saved to
 `user://settings.cfg`. Running `game/main.tscn` on its own (F6) rides the last choices, or
-the ones on the Main node with `override_choices` ticked.
+the ones on the Main node with `override_choices` ticked. New players start with the Tight
+camera and speed blur off.
+
+Nothing on screen during a ride is written in words, so there is nothing to translate
+there: the controls are listed on the title screen, the speed is a dial, the finish card is
+icons and numbers, and the touch buttons are arrows. Running off the road is felt rather
+than read: the board and view judder, grass and dust spray from the back wheels
+(`game/offroad_spray.gd`, drawn out of sight on the title screen first so its shader is
+compiled before the ride), the rolling sound turns to a crunch, and the dial's needle
+jitters (`rough` on `Rider`). Stepping off and back on is left for you to find.
+
+**Demo loop.** Left alone for a minute on the title screen, a ride starts that rides itself
+(`GameSettings.demo`); touch any control and it is yours. Left alone for a minute stopped at
+the end of a ride, the next one starts the same way, with the seed one higher and the next
+time of day (Morning, Afternoon, Sunset ride, Magic hour, Night, round again;
+`GameSettings.TIME_CYCLE`, `IDLE_SECONDS`). So the game loops on its own, like a demo.
 
 ![Six points along seed 2026: rock pass, tunnel, hillside with guardrail, inlet with cottages, tunnel portal, rolling into town](docs/screenshots.jpg)
 
 | Control | Keyboard / pad | Touch |
 | --- | --- | --- |
 | Lean | A / D, arrow keys, left stick | hold the left or right half of the screen (or tilt the phone) |
-| Brake | S, Down, Space, pad A / right trigger | BRAKE button, bottom left |
-| Push off (slow) / tuck (fast) | W, Up, pad X | PUSH button, bottom right |
-| Camera: close / wide in hairpins / very close / tight | C, pad Y | CAM button, top middle |
-| Menu | Esc, pad Start | II button, top middle |
+| Brake | S, Down, Space, pad A / right trigger | down arrow, bottom left |
+| Push off (slow) / tuck (fast) | W, Up, pad X | up arrow, bottom right |
+| Camera: tight / close / wide in hairpins / very close | C, pad Y | camera button, top middle |
+| Menu | Esc, pad Start | pause button, top middle |
 | Restart / new seed | R / N | |
 | Mute / speed blur / info | M / B / F3 | |
 | Menu (resume, restart, new seed, options, title) | Esc, pad Start | II |
@@ -68,10 +83,11 @@ Trees thin out to open meadows high up, and cottages on steep ground stand on st
 
 The ride is done as you pass through the finish arch at the start of the last straight
 (`Course.finish_s()`). The straight keeps a gentle 3.5% slope (`Course.FINAL_GRADE`), so you
-roll on into the village at 20 to 30 km/h. A card fades in with the ride's stats (time, top
-speed, distance and drop, how often you stepped off, mountain and seed) and *Ride again* /
-*New seed* / *Title screen*, then after a few seconds tucks itself small into the top right
-corner. From the arch on, the path steers for you: W still pushes and S still brakes (no
+roll on into the village at 20 to 30 km/h. A card fades in with the ride's stats as icons and numbers
+(time, top speed, distance, drop, how often you stepped off, seed; `game/glyph.gd` draws
+the icons) and three icon buttons (ride again, new seed, title screen), then after a few
+seconds tucks itself into the top right corner at about three quarters size
+(`finish_card_tucked` on the HUD), still big enough to tap. From the arch on, the path steers for you: W still pushes and S still brakes (no
 tuck), and you roll down the straight and along the seafront road (`Course.along`, built
 from the town's promenade), braking gently (`stop_decel` on `Rider`) to a stop in the middle
 of the end square. The camera comes in close and slowly circles the rider's head
@@ -342,7 +358,7 @@ Command-line options (after `--`): `--seed=N`, `--autoplay` (ride hands-off with
 (save stills at those points of the run and quit), `--wide` / `--very-close` (start with
 that camera), `--offroad=0.3` (autoplay steers off onto the grass at 30% of the run, to
 test stepping off and hopping back on), `--mountain=towering|long|steep`,
-`--path=thin|medium|wide`, `--time=morning|afternoon|magic|night|sunset`, `--tight`,
+`--path=thin|medium|wide`, `--time=morning|afternoon|magic|night|sunset`, `--tight`, `--demo` (ride as a demo: hands-off, looping on at the end),
 `--endcam=M` (end orbit distance), and on the title screen `--title-yaw=DEG` (start the
 orbit there). With any of
 `--autoplay`, `--tour` or `--shots` the title screen is skipped. A tour point can be written

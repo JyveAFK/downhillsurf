@@ -62,6 +62,11 @@ var _road: Road
 var _surf_near := 0.0
 var _sea_coast: SeaCoast
 var _autoplay := false
+## Riding itself (demo mode, from the title screen or the end loop) until the player touches
+## a control.
+var _demo := false
+var _idle := 0.0
+var _at_end := false
 var _quit_on_finish := false
 var _shots_dir := ""
 var _shot_marks: Array[float] = []
@@ -80,11 +85,15 @@ func _ready() -> void:
 		mountain = GameSettings.mountain
 		path_width = GameSettings.path_width
 		time_of_day = GameSettings.time_of_day
+	_demo = GameSettings.demo
+	GameSettings.demo = false
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="):
 			run_seed = int(arg.get_slice("=", 1))
 		elif arg == "--autoplay":
 			_autoplay = true
+		elif arg == "--demo":
+			_demo = true # as if left on the title screen: rides itself, loops at the end
 		elif arg.begins_with("--fast="):
 			Engine.time_scale = float(arg.get_slice("=", 1))
 		elif arg.begins_with("--offroad="):
@@ -417,6 +426,12 @@ func _start_ride() -> void:
 	_camera.snap()
 	_rider.riding = true
 	state = State.RIDING
+	_at_end = false
+	_idle = 0.0
+	if _daylight.time != time_of_day:
+		_daylight.time = time_of_day
+		_daylight._last_mix = -1.0
+		_daylight.update(0.0)
 	_hud.hide_cards()
 	_music.start(run_seed)
 	_birds.setup(run_seed)
@@ -471,6 +486,8 @@ func _on_finished() -> void:
 		await get_tree().create_timer(0.5 * Engine.time_scale).timeout
 		get_tree().quit()
 		return
+	_at_end = true
+	_idle = 0.0
 	_snap_later("ending_wave", 2.0)
 	_snap_later("ending_orbit1", 15.0)
 	_snap_later("ending_orbit2", 35.0)
@@ -484,6 +501,25 @@ func _on_finished() -> void:
 func _on_town_moved(from_extra: float, to_extra: float) -> void:
 	if (_hud.debug_visible or _quit_on_finish) and absf(to_extra - from_extra) > 25.0:
 		print("[Town] moved while hidden at %.0f%%: %.0f m -> %.0f m beyond its true place" % [100.0 * _rider.s / course.length, from_extra, to_extra])
+
+
+func _input(event: InputEvent) -> void:
+	if GameSettings.is_player_input(event):
+		_idle = 0.0
+		_demo = false # the player takes over
+
+
+## After a minute stopped at the end with no input, move on: the next seed and the next
+## time of day, riding itself, so the game loops on its own like a demo.
+func _loop_on() -> void:
+	_at_end = false
+	time_of_day = GameSettings.next_time(time_of_day)
+	GameSettings.time_of_day = time_of_day
+	GameSettings.ride_seed = run_seed + 1
+	GameSettings.save_settings()
+	_demo = true
+	print("[Downhill] no input for a minute at the end: on to seed %d, %s" % [run_seed + 1, GameSettings.TIME_NAMES[time_of_day]])
+	_on_ride_requested(run_seed + 1)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -501,7 +537,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("camera") and state != State.LOADING:
 		_camera.style = (_camera.style + 1) % GameSettings.CAMERA_NAMES.size()
-		_hud.toast("Camera: %s" % GameSettings.CAMERA_NAMES[_camera.style].to_lower())
 		return
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
@@ -527,11 +562,16 @@ func _process(delta: float) -> void:
 	if state == State.MENU:
 		_music.in_tunnel = true # hushed while paused
 		return
+	if state == State.RIDING and _at_end and not _autoplay:
+		_idle += delta # (game time, so --fast tests it quickly)
+		if _idle >= GameSettings.IDLE_SECONDS:
+			_loop_on()
+			return
 	if state == State.RIDING:
 		var lean := clampf(Input.get_axis("lean_left", "lean_right") + _hud.touch_lean + _hud.tilt_lean(), -1.0, 1.0)
 		var brake := Input.get_action_strength("brake") + _hud.touch_brake
 		var push := Input.get_action_strength("push") + _hud.touch_push
-		if _autoplay:
+		if _autoplay or _demo:
 			lean = 0.0
 			brake = 0.0
 			push = 1.0 if _rider.speed < 3.0 and not _rider.coasting else 0.0
@@ -570,6 +610,12 @@ func _process(delta: float) -> void:
 		_rider.step(dt)
 		left -= dt
 	_camera.follow(delta)
+	# Rough ground off the road: the view shakes a little (and the board, spray, sound and
+	# dial needle with it), more the faster you go.
+	var rough := _rider.rough if state == State.RIDING else 0.0
+	_camera.v_offset = randf_range(-1.0, 1.0) * 0.022 * rough
+	_camera.h_offset = randf_range(-1.0, 1.0) * 0.01 * rough
+	_hud.set_rough(rough)
 	var ride_s := course.length if _rider.coasting else _rider.s
 	var dark := course.tunnel_ramp(ride_s, 10.0)
 	RenderingServer.global_shader_parameter_set("tunnel_dark", dark)
@@ -578,7 +624,7 @@ func _process(delta: float) -> void:
 		_param(_mats.water, "town_offset", town.position)
 		var inland := town.inland_distance(_camera.global_position)
 		_surf_near = 1.0 - smoothstep(40.0, 600.0, inland)
-	_audio.update(delta, _rider.speed if state == State.RIDING else 0.0, dark > 0.5)
+	_audio.update(delta, _rider.speed if state == State.RIDING else 0.0, dark > 0.5, rough)
 	_audio.update_surf(delta, _surf_near)
 	_music.speed = clampf(_rider.speed / 18.0, 0.0, 1.0)
 	_music.openness = lerpf(_music.openness, 0.0 if town.hidden else 1.0, 1.0 - exp(-delta * 0.5))
@@ -591,17 +637,8 @@ func _process(delta: float) -> void:
 	var blur := clampf((_rider.speed - 7.0) / 10.0, 0.0, 1.0) if GameSettings.speed_blur_on() and state == State.RIDING else 0.0
 	_hud.set_blur(blur)
 	_hud.set_speed(_rider.speed * 3.6 if state == State.RIDING else -1.0)
-	var hint := ""
-	if state == State.RIDING and _rider.has_arrived:
-		pass # the end speaks for itself
-	elif state == State.RIDING and not _rider.coasting:
-		if _rider.mode == Rider.Mode.OFF:
-			hint = "Enjoy the view. Look around with A / D or drag. W hops back on."
-		elif _rider.speed < 0.5:
-			hint = "W to push off"
-		elif _rider.on_grass > 0.3:
-			hint = "On the grass: keep going out to stop and step off"
-	_hud.set_hint(hint)
+	# No words during the ride (nothing to translate): the controls are on the title screen,
+	# and running onto the grass is felt (judder, spray, crunch) rather than read.
 	if _hud.debug_visible:
 		_hud.set_debug("seed %d   %.0f / %.0f m (%.0f%%)   %d:%02d\ntown: %s, %.0f m beyond true place (target %.0f), moved %d times%s\nmusic: %s\nfps %d" % [
 			run_seed, _rider.s, course.length, 100.0 * _rider.s / course.length,

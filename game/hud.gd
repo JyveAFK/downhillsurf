@@ -22,7 +22,14 @@ var _loading: VBoxContainer
 var _loading_label: Label
 var _bar: ProgressBar
 var _finish: PanelContainer
-var _finish_label: Label
+var _finish_values := {}
+## The finish card's stats, in the order shown (two to a row), with their icons.
+const FINISH_STATS := {
+	"time": Glyph.Kind.CLOCK, "top": Glyph.Kind.SPEED, "km": Glyph.Kind.DISTANCE,
+	"drop": Glyph.Kind.DROP, "step_offs": Glyph.Kind.STEP_OFF, "seed": Glyph.Kind.SEED,
+}
+## How big the finish card stays once it has tucked itself into the corner.
+var finish_card_tucked := 0.715
 var _finish_tween: Tween
 var _finish_was := false
 ## Seconds the finish card stays big before it shrinks into the corner.
@@ -100,7 +107,7 @@ func _ready() -> void:
 		_menu.visible = false
 		_options.visible = true, 46.0))
 	mv.add_child(Ui.button("Title screen", func() -> void: title_requested.emit(), 46.0))
-	mv.add_child(_text("Lean: A / D or Left / Right    Brake: S, Down or Space\nW or Up: push off when slow, tuck when rolling\nRun out onto the grass to stop and step off; W hops back on\nTouch: hold the left / right half to lean, BRAKE and PUSH in the bottom corners\nC camera · R restart · N new seed · M mute · B blur · F3 info · Esc menu", 16))
+	mv.add_child(_text("Lean: A / D or Left / Right    Brake: S, Down or Space\nW or Up: push off when slow, tuck when rolling\nRun out onto the grass to stop and step off; W hops back on\nTouch: hold the left / right half to lean, brake (down arrow) and push (up arrow) in the bottom corners\nC camera · R restart · N new seed · M mute · B blur · F3 info · Esc menu", 16))
 	_menu.visible = false
 	_menu.custom_minimum_size = Vector2(560, 0)
 	_options = OptionsMenu.new()
@@ -128,13 +135,26 @@ func _ready() -> void:
 
 	_finish = _card(root)
 	var fv := _finish.get_child(0) as VBoxContainer
-	fv.add_child(_title("Welcome to the seaside"))
 	_finish.mouse_filter = Control.MOUSE_FILTER_STOP
-	_finish_label = _text("")
-	fv.add_child(_finish_label)
-	fv.add_child(Ui.button("Ride again", func() -> void: restart_requested.emit()))
-	fv.add_child(Ui.button("New seed", func() -> void: new_seed_requested.emit()))
-	fv.add_child(Ui.button("Title screen", func() -> void: title_requested.emit()))
+	# No words, so nothing to translate: an icon and a number for each stat, icon buttons.
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 12)
+	fv.add_child(grid)
+	for k: String in FINISH_STATS:
+		grid.add_child(Glyph.make(FINISH_STATS[k], 34.0))
+		var l := _text("", 26)
+		l.custom_minimum_size = Vector2(120, 0)
+		_finish_values[k] = l
+		grid.add_child(l)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 14)
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	fv.add_child(buttons)
+	buttons.add_child(_icon_button(Glyph.Kind.REPLAY, func() -> void: restart_requested.emit()))
+	buttons.add_child(_icon_button(Glyph.Kind.DICE, func() -> void: new_seed_requested.emit()))
+	buttons.add_child(_icon_button(Glyph.Kind.HOME, func() -> void: title_requested.emit()))
 	_finish.visible = false
 	# Off to the right, so the seafront stays in view as you coast along.
 	_finish.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
@@ -194,6 +214,16 @@ func _card(parent: Control) -> PanelContainer:
 	p.add_child(v)
 	parent.add_child(p)
 	return p
+
+
+func _icon_button(k: Glyph.Kind, on_press: Callable) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(96, 68)
+	b.pressed.connect(on_press)
+	var g := Glyph.make(k, 40.0)
+	g.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	b.add_child(g)
+	return b
 
 
 func _title(t: String) -> Label:
@@ -256,9 +286,12 @@ func is_menu_open() -> bool:
 ## Fades in the ride's stats while the rider coasts on along the seafront.
 func show_finish(stats: Dictionary) -> void:
 	var seconds: float = stats.seconds
-	_finish_label.text = "Ride time   %d:%02d\nTop speed   %d km/h\nDistance    %.1f km, down from %d m\nStepped off  %d time%s\n%s mountain · seed %d" % [
-		int(seconds / 60.0), int(seconds) % 60, int(stats.top_kmh), stats.km, int(stats.drop),
-		stats.step_offs, "" if stats.step_offs == 1 else "s", stats.mountain, stats.seed]
+	_finish_values.time.text = "%d:%02d" % [int(seconds / 60.0), int(seconds) % 60]
+	_finish_values.top.text = "%d km/h" % int(stats.top_kmh)
+	_finish_values.km.text = "%.1f km" % stats.km
+	_finish_values.drop.text = "%d m" % int(stats.drop)
+	_finish_values.step_offs.text = str(stats.step_offs)
+	_finish_values.seed.text = str(stats.seed)
 	_finish.visible = true
 	_finish.modulate.a = 0.0
 	_finish.scale = Vector2.ONE
@@ -277,13 +310,13 @@ func _tuck_finish() -> void:
 	_finish.pivot_offset = Vector2(_finish.size.x, 0.0)
 	var right := get_viewport().get_visible_rect().size.x - 24.0
 	_finish_tween = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_finish_tween.tween_property(_finish, "scale", Vector2.ONE * 0.55, 1.6)
+	_finish_tween.tween_property(_finish, "scale", Vector2.ONE * finish_card_tucked, 1.6)
 	_finish_tween.tween_property(_finish, "position", Vector2(right - _finish.size.x, 24.0), 1.6)
 
 
 func set_loading(label: String, done: int, total: int) -> void:
 	_loading.visible = total > 0 and done < total
-	_loading_label.text = "%s…" % label
+	_loading_label.text = "" # just the bar: no words to translate
 	_bar.max_value = maxi(total, 1)
 	_bar.value = done
 
@@ -307,6 +340,12 @@ func set_speed(kmh: float) -> void:
 			_dial_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 	if "kmh" in _dial:
 		_dial.set("kmh", maxf(kmh, 0.0))
+
+
+## How rough the ride is (0 to 1): the dial's needle jitters with it.
+func set_rough(amount: float) -> void:
+	if _dial != null and "jitter" in _dial:
+		_dial.set("jitter", amount)
 
 
 ## Puts the speed dial scene up in the top-left corner: a 3D scene (PropSet `speed_dial`,
@@ -506,7 +545,6 @@ func tilt_lean() -> float:
 
 func _draw_touch_hint() -> void:
 	var view := _touch_hint.size
-	var font := ThemeDB.fallback_font
 	var b := _buttons(view)
 	for k: String in b:
 		var c: Vector2 = b[k][0]
@@ -514,10 +552,10 @@ func _draw_touch_hint() -> void:
 		var on := _touch_held.has(k)
 		_touch_hint.draw_circle(c, r, Color(1, 1, 1, 0.28 if on else 0.13))
 		_touch_hint.draw_arc(c, r, 0.0, TAU, 48, Color(1, 1, 1, 0.5), 2.0, true)
-		var label: String = {"brake": "BRAKE", "push": "PUSH", "pause": "II", "camera": "CAM"}[k]
-		var fs := int(r * (0.36 if r > 50.0 else 0.6))
-		var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, fs).x
-		_touch_hint.draw_string(font, c + Vector2(-w * 0.5, fs * 0.35), label, HORIZONTAL_ALIGNMENT_CENTER, -1, fs, Color(1, 1, 1, 0.85))
+		# Icons, not words: down arrow = brake, up arrow = push off / tuck.
+		var icon: int = {"brake": Glyph.Kind.DOWN, "push": Glyph.Kind.UP, "pause": Glyph.Kind.PAUSE, "camera": Glyph.Kind.CAMERA}[k]
+		var half := r * (0.5 if r > 50.0 else 0.62)
+		Glyph.draw_icon(_touch_hint, icon, Rect2(c - Vector2(half, half), Vector2(half, half) * 2.0), Color(1, 1, 1, 0.85), maxf(2.0, r * 0.05))
 	# The two lean halves: a soft chevron on each side, brighter while held.
 	for side: float in [-1.0, 1.0]:
 		var held := _touch_held.has("left" if side < 0.0 else "right")

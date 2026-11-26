@@ -27,13 +27,13 @@ const PATH := "user://settings.cfg"
 
 # --- Kept between sessions ---
 var volume := {"Master": 0.9, "Music": 0.7, "Wind": 0.8, "Surf": 0.8}
-var camera_style := 0
+var camera_style := 3 # Tight
 ## Metres from the rider's head to the camera as it circles you at the end.
 var end_camera_distance := 4.5
 const END_CAMERA_RANGE := Vector2(1.2, 14.0)
 ## Soft background blur (depth of field) when the end camera is close.
 var depth_blur := true
-var speed_blur := true
+var speed_blur := false
 var detail: int = Detail.MEDIUM
 var fullscreen := false
 ## On-screen touch controls: Auto shows them only on a touch screen (phone, tablet, or a
@@ -48,6 +48,15 @@ var ride_seed := 2026
 var mountain: int = Mountain.TOWERING
 var path_width: int = PathWidth.WIDE
 var time_of_day: int = TimeOfDay.AFTERNOON
+
+## Demo mode: the next ride rides itself until the player touches a control. Set by the
+## title screen after a minute with no input; not saved.
+var demo := false
+## Seconds with no input before the title screen starts a demo ride, and before the end of
+## a ride moves on to the next seed and time of day.
+const IDLE_SECONDS := 60.0
+## The order the times of day come round in, ride after ride, when left to loop.
+const TIME_CYCLE := [TimeOfDay.MORNING, TimeOfDay.AFTERNOON, TimeOfDay.SUNSET_RIDE, TimeOfDay.MAGIC_HOUR, TimeOfDay.NIGHT]
 
 var _default_events := {}
 
@@ -159,6 +168,25 @@ func rebind(action: String, event: InputEvent) -> void:
 		if e_pad == pad:
 			InputMap.action_erase_event(action, e)
 	InputMap.action_add_event(action, event)
+
+
+func next_time(t: int) -> int:
+	var i := TIME_CYCLE.find(t)
+	return TIME_CYCLE[(i + 1) % TIME_CYCLE.size()]
+
+
+## True for an input event that means someone is playing (not the mouse resting, nor a
+## stick drifting near its centre).
+static func is_player_input(event: InputEvent) -> bool:
+	if event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton:
+		return event.is_pressed()
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		return true
+	if event is InputEventMouseMotion:
+		return (event as InputEventMouseMotion).relative.length() > 2.0
+	if event is InputEventJoypadMotion:
+		return absf((event as InputEventJoypadMotion).axis_value) > 0.35
+	return false
 
 
 func reset_controls() -> void:
