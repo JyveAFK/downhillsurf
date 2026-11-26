@@ -19,7 +19,7 @@ extends Node3D
 ## TOWERING: the usual road, starting a bit higher on the shoulder of a big mountain whose
 ## summit is mountain_scale times the usual start height.
 @export_enum("Towering", "Long", "Steep") var mountain := 0
-@export_enum("Thin path", "Medium road", "Wide road") var path_width := 2
+@export_enum("Thin path", "Medium road", "Wide road") var path_width := 1
 @export_enum("Morning", "Afternoon", "Magic hour", "Moonlit night", "Sunset ride") var time_of_day := 1
 ## How much higher than the original 430 m start (3 = about 1,300 m).
 @export_range(1.0, 5.0, 0.1) var mountain_scale := 3.0
@@ -351,6 +351,14 @@ func _build(p_seed: int) -> void:
 	for xf in town.square_lamp_spots():
 		_lamps.add_lamp(town, xf)
 	_log("%d street lights" % _lamps.count())
+	# The island out in the bay, in its true place for the whole ride.
+	var island := BayIsland.new()
+	island.name = "BayIsland"
+	_world.add_child(island)
+	var sq := town.square_frame()
+	island.build(town.stop_point(), sq.basis.x, -sq.basis.z, func(x: float, z: float) -> float:
+		var local := Vector3(x, 0.0, z) - town.true_origin
+		return maxf(land.height(x, z), town.land_height(local.x, local.z)), _mats.toon, props, run_seed)
 	_sea = MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(70000, 70000)

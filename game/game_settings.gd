@@ -24,6 +24,10 @@ const ACTIONS := {
 }
 const BUSES := ["Music", "Wind", "Surf"]
 const PATH := "user://settings.cfg"
+## Bumped when a default changes that saved settings should pick up once: a file saved by an
+## older version gets the new defaults for those (see load_settings), then keeps your changes.
+const SETTINGS_VERSION := 2
+const INSTRUMENT_NAMES := ["Felt piano", "Electric piano", "Soft marimba", "Breathy flute", "Music box"]
 
 # --- Kept between sessions ---
 var volume := {"Master": 0.9, "Music": 0.7, "Wind": 0.8, "Surf": 0.8}
@@ -42,11 +46,13 @@ var touch_controls: int = Touch.AUTO
 ## Steer by tilting the phone (touch devices; in a browser it needs https, and iPhones ask
 ## for permission).
 var tilt_steering := false
+## The music's lead instrument (INSTRUMENT_NAMES).
+var music_instrument := 0
 
 # --- The next ride ---
 var ride_seed := 2026
 var mountain: int = Mountain.TOWERING
-var path_width: int = PathWidth.WIDE
+var path_width: int = PathWidth.MEDIUM
 var time_of_day: int = TimeOfDay.AFTERNOON
 
 ## Demo mode: the next ride rides itself until the player touches a control. Set by the
@@ -114,6 +120,8 @@ func apply() -> void:
 
 func save_settings() -> void:
 	var cf := ConfigFile.new()
+	cf.set_value("meta", "version", SETTINGS_VERSION)
+	cf.set_value("audio", "instrument", music_instrument)
 	for bus: String in volume:
 		cf.set_value("volume", bus, volume[bus])
 	cf.set_value("view", "camera_style", camera_style)
@@ -151,6 +159,12 @@ func load_settings() -> void:
 	mountain = int(cf.get_value("ride", "mountain", mountain))
 	path_width = int(cf.get_value("ride", "path_width", path_width))
 	time_of_day = int(cf.get_value("ride", "time_of_day", time_of_day))
+	music_instrument = clampi(int(cf.get_value("audio", "instrument", music_instrument)), 0, INSTRUMENT_NAMES.size() - 1)
+	if int(cf.get_value("meta", "version", 1)) < 2:
+		# Saved before these defaults changed: take them now (once), as a new player would.
+		speed_blur = false
+		camera_style = 3 # Tight
+		path_width = PathWidth.MEDIUM
 	for a in ACTIONS:
 		var events = cf.get_value("controls", a, null) if cf.has_section_key("controls", a) else null
 		if events is Array and not events.is_empty():

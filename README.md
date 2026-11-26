@@ -14,7 +14,8 @@ on the `TitleWorld` node. Options sets the volumes (master, music, wind, surf), 
 controls (keys and pad), the camera, speed blur, detail and fullscreen; they are saved to
 `user://settings.cfg`. Running `game/main.tscn` on its own (F6) rides the last choices, or
 the ones on the Main node with `override_choices` ticked. New players start with the Tight
-camera and speed blur off.
+camera, speed blur off and the medium road; settings saved by an older version take those
+once (`SETTINGS_VERSION` in `game/game_settings.gd`), then keep your changes.
 
 Nothing on screen during a ride is written in words, so there is nothing to translate
 there: the controls are listed on the title screen, the speed is a dial, the finish card is
@@ -107,7 +108,10 @@ whole seafront road (`setback` on `Town`, measured from each building's whole fo
 The ending landmark frames the back corner of the square: PropSet `ending_landmark`, or a
 clock tower whose faces glow at night. Out on the water in front of it a boat bobs at its
 mooring: PropSet `ending_boat`, or `game/ending_boat.tscn` (put your model and particles
-under its `Float` node, which bobs and rocks). The sea there is bright blue with a sun
+under its `Float` node, which bobs and rocks). Further out, a big green island sits in the
+bay (`game/bay_island.gd`): it stays in its true place the whole ride, so you glimpse it
+from the mountain, and the end camera frames it across the water. PropSet `bay_island`
+replaces it, and `island_scene` stands on it (a lighthouse of your own, say). The sea there is bright blue with a sun
 path, turquoise shallows and foam lines rolling in to break on the beach (`SeaCoast` makes
 a small shore-distance texture for the shader), with a gentle surf sound as you come near.
 The road's edges slope down into the ground (`Road.VERGE_WIDTH`, `VERGE_DROP`), so no gap
@@ -149,11 +153,23 @@ seafront (on low stone plinths on the sea side, where the beach drops away); the
 
 ## Music
 
-`game/music.gd`: soft piano, a warm pad and wind chimes, slow and unhurried. The seed picks
-the key, the mode (pentatonic, lydian, dorian, mixolydian, major or aeolian), the tempo
-(50 to 66 bpm) and the chord progression, so each seed has its own tune; the pause menu and
-F3 show which. It is fuller with speed, adds chimes when the view opens up, goes hushed and
-muffled in tunnels, and resolves when you reach the village.
+`game/music.gd`: calm and quiet. Mostly soft sustained chords that move smoothly from one to
+the next, a low note at the start of each, and now and then a short phrase of three to
+five notes walking along the scale and coming to rest on a note of the chord. Phrases come
+in pairs, question and answer (the answer repeats the question's shape and lands lower),
+with a few bars' breath between. A single soft bell rings when the bay first opens up.
+
+The seed picks the key, the mode (major or minor pentatonic, major, dorian or aeolian), the
+tempo (50 to 62 bpm) and the chord progression, so each seed has its own tune; the pause
+menu and F3 show which. Phrases come a little more often with speed and with the view; it
+goes hushed and muffled in tunnels, and resolves when you reach the village. The levels are
+`lead_db`, `bass_db`, `pad_db` and `bell_db`, and `phrase_chance` sets how often a phrase
+starts.
+
+Options, *Instrument*, picks the lead: felt piano, electric piano, soft marimba, breathy
+flute or music box, all synthesised in code. To hear one away from the game,
+`tools/music_clip.tscn` plays a seed's tune with it (see the top of `tools/music_clip.gd`
+for recording it to a .wav).
 
 ## Hairpins
 
@@ -244,7 +260,9 @@ placeholder. `game/prop_set.gd` documents every slot; in short:
   (origin at its base, front facing +Z towards the road and the sea), and `ending_boat`, a
   boat out on the water in front of it (origin at sea level; duplicate
   `game/ending_boat.tscn` and put your model and any particles under `Float`, which bobs and
-  rocks).
+  rocks). `bay_island` replaces the island in the bay (origin at sea level in its middle),
+  and `island_scene` stands on it (origin at its base, front +Z turned towards the town; on
+  the built-in island it goes on the seaward shoulder).
 - **Extras**: `special_scenes`, of which `special_count` (30) are dotted beside the road
   each run, picked from the seed.
 - **Screen**: `speed_dial`, the speedometer (see *The speed dial* below).
