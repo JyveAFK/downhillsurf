@@ -277,8 +277,10 @@ func _build_placeholder() -> void:
 		hip.position = Vector3(x, 0.9, 0.0)
 		_body.add_child(hip)
 		Board._part(hip, _box(Vector3(0.1, 0.08, 0.22)), shoe, shader, Vector3(0, 0.04 - 0.9, 0.02))
-		Board._part(hip, _capsule(0.055, 0.5), skin, shader, Vector3(0, 0.32 - 0.9, 0.03), Vector3(0.18, 0, 0))
-		Board._part(hip, _capsule(0.065, 0.42), shorts, shader, Vector3(0, 0.68 - 0.9, 0.0), Vector3(-0.25, 0, 0))
+		# Knees soft and bent forwards (the rider faces -Z): the thigh slopes forwards
+		# from the hip to the knee, the shin back from the knee to the foot.
+		Board._part(hip, _capsule(0.055, 0.5), skin, shader, Vector3(0, 0.32 - 0.9, -0.005), Vector3(-0.18, 0, 0))
+		Board._part(hip, _capsule(0.065, 0.42), shorts, shader, Vector3(0, 0.68 - 0.9, 0.0), Vector3(0.25, 0, 0))
 		if x < 0.0:
 			_leg_l = hip
 		else:

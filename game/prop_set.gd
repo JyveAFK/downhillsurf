@@ -89,3 +89,10 @@ extends Resource
 @export var rider_model: PackedScene
 ## The board: see game/board.gd. Empty = res://game/board.tscn.
 @export var board: PackedScene
+
+@export_group("Screen")
+## The speedometer in the top-left corner. A 3D scene (see game/speed_dial_3d.gd: a dial
+## about 1 unit across facing +Z, with a node named `Needle`) is lit by the world's sun and
+## sky as you ride; a 2D Control scene is shown as it is. Either gets `kmh` (and a 3D dial
+## `value`, 0 to 1) set every frame. Empty = res://game/speed_dial_3d.tscn.
+@export var speed_dial: PackedScene
