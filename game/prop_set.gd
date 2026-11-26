@@ -59,6 +59,13 @@ extends Resource
 ## particles under its "Float" node, which bobs and rocks. Empty = that scene with a
 ## placeholder sailing boat.
 @export var ending_boat: PackedScene
+## The island out in the bay, off the seafront (always there, so you glimpse it from the
+## mountain). Origin at sea level in the middle of the island. Empty = a green wooded island.
+@export var bay_island: PackedScene
+## Something to stand on the island (a lighthouse, a chapel...): origin at its base, front
+## facing +Z, which is turned towards the town. On the built-in island it stands on the
+## seaward shoulder; on your own island, at its origin. Empty = nothing.
+@export var island_scene: PackedScene
 
 @export_group("Materials")
 ## Materials of your own for the built-in surfaces. Empty = the built-in toon look.
