@@ -62,6 +62,13 @@ func _ready() -> void:
 		GameSettings.end_camera_distance = v
 		_changed())
 	left.add_child(Ui.row("End camera", end_cam))
+	var dof := CheckBox.new()
+	dof.text = "Depth blur at the end"
+	dof.button_pressed = GameSettings.depth_blur
+	dof.toggled.connect(func(on: bool) -> void:
+		GameSettings.depth_blur = on
+		_changed())
+	left.add_child(dof)
 	left.add_child(Ui.row("Detail", Ui.options(GameSettings.DETAIL_NAMES, GameSettings.detail, func(i: int) -> void:
 		GameSettings.detail = i
 		_changed())))
