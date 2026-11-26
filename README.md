@@ -18,7 +18,7 @@ the ones on the Main node with `override_choices` ticked.
 | Lean | A / D, arrow keys, left stick | hold the left or right third of the screen |
 | Brake | S, Down, Space, pad A / right trigger | hold the lower middle, or both sides |
 | Push off (slow) / tuck (fast) | W, Up, pad X | hold the upper middle |
-| Camera: close / wide in hairpins / very close | C, pad Y | |
+| Camera: close / wide in hairpins / very close / tight | C, pad Y | |
 | Restart / new seed | R / N | |
 | Mute / speed blur / info | M / B / F3 | |
 | Menu (resume, restart, new seed, options, title) | Esc, pad Start | |
@@ -62,11 +62,14 @@ corner. From the arch on, the path steers for you: W still pushes and S still br
 tuck), and you roll down the straight and along the seafront road (`Course.along`, built
 from the town's promenade), braking gently (`stop_decel` on `Rider`) to a stop in the middle
 of the end square. The camera comes in close and slowly circles the rider's head
-(`end_orbit_seconds` on `ChaseCamera`; how close is the *End camera* slider in Options), so
+(`end_orbit_seconds` on `ChaseCamera`; how close is the *End camera* slider in Options, all
+the way in to head and shoulders, with the background softly blurred unless *Depth blur at
+the end* is off), so
 the seaside, the town and the mountains you came down all swing past; drag (or A / D) to
 turn it, and drag up to rise for a wider view, then let go and it settles back into the slow
-circle. When you stop, the rider steps off and waves (W rolls on again while there is road
-left, and then you stop wherever you like). The music settles home on its key's own chord.
+circle. When you stop, the rider steps off and waves, and that's the end: no hopping back on,
+just look around (or use the card: *Ride again*, *New seed*, *Title screen*). The music
+settles home on its key's own chord.
 
 The end square (`Town.SQUARE_Z`, `SQUARE_HALF`, `SQUARE_DEPTH`) is an open, paved space on
 the land side of the seafront with benches facing the sea and a lamp at each corner. Nothing

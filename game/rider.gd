@@ -17,7 +17,7 @@ extends Node3D
 ## brakes, but there is no tuck and no steering. At the end of the main road they switch onto
 ## the seafront road (`coast`) and roll on through the village. When they come to a stop, or
 ## the road runs out, they step off to enjoy the view (`finished`, then `celebrate` on the
-## model); W hops back on while there is road left.
+## model), and stay off: the ride is over.
 
 signal arrived
 signal finished
@@ -310,9 +310,8 @@ func _physics(delta: float) -> void:
 func _off(delta: float) -> void:
 	off_time += delta
 	lean = lerpf(lean, 0.0, 1.0 - exp(-delta * 4.0))
-	# At the end, W rolls on again while there is road left.
-	var road_left := course.length - 2.0 - s > 15.0 and (coasting or coast != null)
-	if input_push > 0.1 and off_time > (1.5 if has_arrived else 0.4) and (road_left or not has_arrived):
+	# Once you have stopped at the end, that's the end: stay off and take in the view.
+	if input_push > 0.1 and off_time > 0.4 and not ended:
 		# Hop back on and push off, back towards the road.
 		mode = Mode.RIDE
 		speed = maxf(speed, 2.5)

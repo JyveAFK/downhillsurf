@@ -6,7 +6,7 @@ extends Node3D
 ## Command line (after `--`): --seed=N, --autoplay (ride at once, no menu),
 ## --fast=K (K times speed), --quit-on-finish, --shots=DIR (save screenshots along the
 ## ride, for testing), --offroad=F (autoplay steers off onto the grass at F of the way down,
-## to test stepping off), --wide / --very-close (start with that camera),
+## to test stepping off), --wide / --very-close / --tight (start with that camera), --endcam=M (end orbit distance),
 ## --mountain=towering|long|steep, --path=thin|medium|wide,
 ## --time=morning|afternoon|magic|night|sunset, --tour=F,F@deg,... (stills, then quit).
 
@@ -71,6 +71,7 @@ var _tour_yaw: Array[float] = []
 var _look_drag := Vector2.ZERO
 var _offroad := -1.0
 var _camera_arg := -1
+var _endcam_arg := -1.0
 
 
 func _ready() -> void:
@@ -104,6 +105,10 @@ func _ready() -> void:
 			_camera_arg = ChaseCamera.Style.WIDE
 		elif arg == "--very-close":
 			_camera_arg = ChaseCamera.Style.VERY_CLOSE
+		elif arg == "--tight":
+			_camera_arg = ChaseCamera.Style.TIGHT
+		elif arg.begins_with("--endcam="):
+			_endcam_arg = float(arg.get_slice("=", 1))
 		elif arg == "--quit-on-finish":
 			_quit_on_finish = true
 		elif arg.begins_with("--tour="):
@@ -142,7 +147,8 @@ func _ready() -> void:
 	add_child(_camera)
 	_camera.current = true
 	_camera.style = _camera_arg if _camera_arg >= 0 else GameSettings.camera_style
-	_camera.end_distance = GameSettings.end_camera_distance
+	_camera.end_distance = _endcam_arg if _endcam_arg > 0.0 else GameSettings.end_camera_distance
+	_camera.depth_blur = GameSettings.depth_blur
 	_hud = Hud.new()
 	add_child(_hud)
 	_hud.resume_requested.connect(_resume)
@@ -412,6 +418,7 @@ func _resume() -> void:
 	# Settings may have changed in the options.
 	_camera.style = GameSettings.camera_style
 	_camera.end_distance = GameSettings.end_camera_distance
+	_camera.depth_blur = GameSettings.depth_blur
 
 
 func _to_title() -> void:
@@ -473,7 +480,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_resume()
 		return
 	if event.is_action_pressed("camera") and state != State.LOADING:
-		_camera.style = (_camera.style + 1) % 3
+		_camera.style = (_camera.style + 1) % GameSettings.CAMERA_NAMES.size()
 		_hud.toast("Camera: %s" % GameSettings.CAMERA_NAMES[_camera.style].to_lower())
 		return
 	if not event is InputEventKey or not event.pressed or event.echo:
@@ -566,8 +573,7 @@ func _process(delta: float) -> void:
 	_hud.set_speed(_rider.speed * 3.6 if state == State.RIDING else -1.0)
 	var hint := ""
 	if state == State.RIDING and _rider.has_arrived:
-		if _rider.mode == Rider.Mode.OFF and _rider.off_time > 6.0:
-			hint = "Drag or A / D to look around · W to roll on"
+		pass # the end speaks for itself
 	elif state == State.RIDING and not _rider.coasting:
 		if _rider.mode == Rider.Mode.OFF:
 			hint = "Enjoy the view. Look around with A / D or drag. W hops back on."
