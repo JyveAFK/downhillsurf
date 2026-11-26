@@ -138,6 +138,8 @@ func _build_band(band: int) -> void:
 	# 2. Heights, carved.
 	var hw := course.half_width
 	var portal_top := Road.PORTAL_TOP * Road.scale_for(hw)
+	# Half the width of the portal block (see Road), less a little.
+	var portal_wide := hw + maxf(7.0 * Road.scale_for(hw), 6.5) - 0.5
 	for jz in rows:
 		var z := origin.y + float(r0 + jz) * RES
 		var land_row := land.row(z)
@@ -165,6 +167,13 @@ func _build_band(band: int) -> void:
 				if inside > -2.0:
 					hill = minf(hill, hr + portal_top - 0.6 + maxf(inside - PORTAL_BLOCK, 0.0) * 1.6)
 				nh = lerpf(nh, maxf(nh, hill), smoothstep(0.0, 1.0, tun))
+			if inside > -2.0:
+				# The natural hill too: where a cliff stands far above the portal, the ground just
+				# behind the face would otherwise rise straight up from the opened ground in front
+				# (Terrain opens it round the face), leaving a slot above the block to see under
+				# the landscape through. Keep it under the block, rising behind and beside it.
+				var cap := hr + portal_top - 0.6 + maxf(inside - PORTAL_BLOCK, 0.0) * 1.6 + maxf(d - portal_wide, 0.0) * 1.2
+				nh = minf(nh, cap)
 			var w0 := hw + SHOULDER
 			var diff := nh - hr
 			var blend := 5.0 + absf(diff) * (0.75 if diff > 0.0 else 1.25)
