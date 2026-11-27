@@ -10,9 +10,11 @@ extends Node
 ## follows the ride: hushed in tunnels (muffled too), a few more phrases with speed and with
 ## the view, and at the village it settles home on the key's own chord.
 ##
-## The lead instrument is a choice in Options (GameSettings.music_instrument: felt piano,
-## electric piano, soft marimba, breathy flute, music box). Every sound is synthesised in
-## code, so there are no audio files.
+## The seed also picks the style: the lead instrument (felt piano, electric piano, soft
+## marimba, breathy flute or music box), how often the chords change, how often phrases come
+## and how high they sit. Options > Instrument can fix one instrument for every seed
+## (GameSettings.music_instrument; -1 is "By seed"). Every sound is synthesised in code, so
+## there are no audio files.
 
 const RATE := 22050
 const MODES := {
@@ -40,7 +42,7 @@ var speed := 0.0
 var openness := 0.0
 var in_tunnel := false
 var description := ""
-## Lead instrument; -1 follows GameSettings.music_instrument.
+## Lead instrument; -1 follows GameSettings.music_instrument (and that, if -1, the seed).
 var instrument := -1
 
 static var _leads := {}
@@ -69,6 +71,11 @@ var _rest := 0 # chord changes to wait before the next phrase
 var _question: Array = [] # [steps, rhythm] of the last phrase, for its answer
 var _bell_armed := true
 var _bell_wait := 0.0
+# The seed's style.
+var _seed_kind := 0 # its instrument
+var _chord_len := 16 # eighths per chord
+var _phrase_mul := 1.0 # how often phrases come
+var _lead_oct := -1 # octave the phrases sit in
 
 
 func _ready() -> void:
@@ -114,6 +121,13 @@ func start(p_seed: int) -> void:
 	_bpm = _rng.randf_range(50.0, 62.0)
 	_eighth = 60.0 / _bpm / 2.0
 	_prog = PROGRESSIONS[_rng.randi() % PROGRESSIONS.size()].duplicate()
+	# The style from its own generator, so adding it left each seed's key and chords as they were.
+	var style := RandomNumberGenerator.new()
+	style.seed = hash(p_seed * 313 + 7)
+	_seed_kind = style.randi() % GameSettings.INSTRUMENT_NAMES.size()
+	_chord_len = 24 if style.randf() < 0.35 else 16
+	_phrase_mul = style.randf_range(0.6, 1.45)
+	_lead_oct = 0 if style.randf() < 0.3 else -1
 	_clock = 0.0
 	_tick = -1
 	_resolve = false
@@ -127,7 +141,8 @@ func start(p_seed: int) -> void:
 	for p in _pads:
 		p.stop()
 	lead_sample(_lead_kind()) # make it now, not on the first note
-	description = "%s %s, %d bpm, %s" % [NOTE_NAMES[_root % 12], mode, int(_bpm), GameSettings.INSTRUMENT_NAMES[_lead_kind()].to_lower()]
+	description = "%s %s, %d bpm, %s, %s chords, %s phrases%s" % [NOTE_NAMES[_root % 12], mode, int(_bpm), GameSettings.INSTRUMENT_NAMES[_lead_kind()].to_lower(),
+			"slow" if _chord_len > 16 else "steady", "sparse" if _phrase_mul < 0.9 else ("chatty" if _phrase_mul > 1.2 else "some"), ", high" if _lead_oct == 0 else ""]
 	_started = true
 
 
@@ -143,7 +158,9 @@ func resolve() -> void:
 
 
 func _lead_kind() -> int:
-	return instrument if instrument >= 0 else GameSettings.music_instrument
+	if instrument >= 0:
+		return instrument
+	return GameSettings.music_instrument if GameSettings.music_instrument >= 0 else _seed_kind
 
 
 func _process(delta: float) -> void:
@@ -175,7 +192,7 @@ func _process(delta: float) -> void:
 
 
 func _on_eighth(t: int) -> void:
-	var chord_len := 16 # two bars of 4/4 in eighths
+	var chord_len := _chord_len # two (or three) bars of 4/4 in eighths
 	if t % chord_len != 0:
 		return
 	var ci := floori(float(t) / chord_len) % _prog.size()
@@ -195,7 +212,7 @@ func _on_eighth(t: int) -> void:
 		_rest -= 1
 		return
 	var energy := clampf(0.25 + 0.4 * speed + 0.35 * openness, 0.0, 1.0) * (1.0 - 0.8 * _hush)
-	if _rng.randf() > phrase_chance * (0.6 + energy) and _question.is_empty():
+	if _rng.randf() > phrase_chance * _phrase_mul * (0.6 + energy) and _question.is_empty():
 		return
 	_phrase(deg)
 
@@ -230,7 +247,7 @@ func _phrase(deg: int) -> void:
 	var at := _clock + _eighth * 2.0 # start on the next beat
 	for i in notes.size():
 		var soft := -2.5 * float(i == notes.size() - 1) + _rng.randf_range(-2.5, 0.0)
-		_later.append([at, _note(notes[i], -1), "lead", lead_db + soft])
+		_later.append([at, _note(notes[i], _lead_oct), "lead", lead_db + soft - 2.0 * float(_lead_oct + 1)])
 		if i < rhythm.size():
 			at += _eighth * float(rhythm[i])
 

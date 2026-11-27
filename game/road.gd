@@ -129,12 +129,12 @@ func _build_tunnel(t: Vector2) -> void:
 	# Ceiling lamps.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var s := s0 + 6.0
-	while s < s1 - 3.0:
-		var f := course.frame(s)
+	var ls := s0 + 6.0
+	while ls < s1 - 3.0:
+		var f := course.frame(ls)
 		var xf := Transform3D(Basis(f.basis.x, Vector3.UP, f.basis.x.cross(Vector3.UP)), f.origin + Vector3(0, 6.6 * k - 0.1, 0))
 		Placeholders.box(st, xf, Vector3(0.5, 0.15, 2.2), Color.WHITE)
-		s += 12.0
+		ls += 12.0
 	var lamps := MeshInstance3D.new()
 	lamps.mesh = st.commit()
 	lamps.material_override = lamp_material

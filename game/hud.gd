@@ -10,6 +10,11 @@ signal title_requested
 
 var blur: ColorRect
 var touch_lean := 0.0
+## Touch lean at a finger just off the middle of the screen, and how far out (0 = middle,
+## 1 = edge) it reaches a full lean.
+const TOUCH_LEAN_MIN := 0.25
+const TOUCH_LEAN_FULL := 0.8
+var _touch_lean_held := Vector2.ZERO # left, right
 var touch_brake := 0.0
 var touch_push := 0.0
 var debug_visible := false
@@ -314,7 +319,7 @@ func _tuck_finish() -> void:
 	_finish_tween.tween_property(_finish, "position", Vector2(right - _finish.size.x, 24.0), 1.6)
 
 
-func set_loading(label: String, done: int, total: int) -> void:
+func set_loading(_label: String, done: int, total: int) -> void:
 	_loading.visible = total > 0 and done < total
 	_loading_label.text = "" # just the bar: no words to translate
 	_bar.max_value = maxi(total, 1)
@@ -521,11 +526,30 @@ func _update_touch() -> void:
 	var held := {}
 	for t: Array in _touches.values():
 		held[t[0]] = true
-	touch_lean = (1.0 if held.has("right") else 0.0) - (1.0 if held.has("left") else 0.0)
+	# Lean by how far out the finger is: slight near the middle of the screen, full towards
+	# the edge (slide sideways to lean more or less).
+	var view := get_viewport().get_visible_rect().size
+	var lean_l := 0.0
+	var lean_r := 0.0
+	for t: Array in _touches.values():
+		if t[0] == "left":
+			lean_l = maxf(lean_l, touch_lean_amount(t[1], view))
+		elif t[0] == "right":
+			lean_r = maxf(lean_r, touch_lean_amount(t[1], view))
+	touch_lean = lean_r - lean_l
+	_touch_lean_held = Vector2(lean_l, lean_r)
 	touch_brake = 1.0 if held.has("brake") else 0.0
 	touch_push = 1.0 if held.has("push") else 0.0
 	_touch_held = held
 	_touch_hint.queue_redraw()
+
+
+## How hard a finger at `p` leans: from `TOUCH_LEAN_MIN` just off the middle of the screen
+## to 1 at `TOUCH_LEAN_FULL` of the way out to the edge.
+static func touch_lean_amount(p: Vector2, view: Vector2) -> float:
+	var out := absf(p.x - view.x * 0.5) / maxf(view.x * 0.5, 1.0)
+	var t := clampf(inverse_lerp(0.04, TOUCH_LEAN_FULL, out), 0.0, 1.0)
+	return lerpf(TOUCH_LEAN_MIN, 1.0, t)
 
 
 ## Steering from tilting the phone (when that option is on), -1..1.
@@ -556,14 +580,17 @@ func _draw_touch_hint() -> void:
 		var icon: int = {"brake": Glyph.Kind.DOWN, "push": Glyph.Kind.UP, "pause": Glyph.Kind.PAUSE, "camera": Glyph.Kind.CAMERA}[k]
 		var half := r * (0.5 if r > 50.0 else 0.62)
 		Glyph.draw_icon(_touch_hint, icon, Rect2(c - Vector2(half, half), Vector2(half, half) * 2.0), Color(1, 1, 1, 0.85), maxf(2.0, r * 0.05))
-	# The two lean halves: a soft chevron on each side, brighter while held.
+	# The two lean halves: three soft chevrons on each side, from the middle outwards, that
+	# light up as far as you are leaning (press further out to lean harder).
 	for side: float in [-1.0, 1.0]:
-		var held := _touch_held.has("left" if side < 0.0 else "right")
-		var cx := view.x * (0.5 + side * 0.3)
+		var amount := _touch_lean_held.x if side < 0.0 else _touch_lean_held.y
 		var cy := view.y * 0.55
-		var s := view.y * 0.05
-		var col := Color(1, 1, 1, 0.35 if held else 0.14)
-		_touch_hint.draw_polyline(PackedVector2Array([Vector2(cx - side * s * 0.5, cy - s), Vector2(cx + side * s * 0.5, cy), Vector2(cx - side * s * 0.5, cy + s)]), col, 4.0, true)
+		for k in 3:
+			var cx := view.x * (0.5 + side * (0.16 + 0.13 * float(k)))
+			var s := view.y * (0.035 + 0.01 * float(k))
+			var lit: bool = amount > 0.0 and amount >= [0.0, 0.5, 0.85][k]
+			var col := Color(1, 1, 1, 0.38 if lit else 0.12)
+			_touch_hint.draw_polyline(PackedVector2Array([Vector2(cx - side * s * 0.5, cy - s), Vector2(cx + side * s * 0.5, cy), Vector2(cx - side * s * 0.5, cy + s)]), col, 4.0, true)
 
 
 func _process_touch_visibility() -> void:

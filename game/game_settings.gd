@@ -26,7 +26,7 @@ const BUSES := ["Music", "Wind", "Surf"]
 const PATH := "user://settings.cfg"
 ## Bumped when a default changes that saved settings should pick up once: a file saved by an
 ## older version gets the new defaults for those (see load_settings), then keeps your changes.
-const SETTINGS_VERSION := 2
+const SETTINGS_VERSION := 3
 const INSTRUMENT_NAMES := ["Felt piano", "Electric piano", "Soft marimba", "Breathy flute", "Music box"]
 
 # --- Kept between sessions ---
@@ -46,11 +46,15 @@ var touch_controls: int = Touch.AUTO
 ## Steer by tilting the phone (touch devices; in a browser it needs https, and iPhones ask
 ## for permission).
 var tilt_steering := false
-## The music's lead instrument (INSTRUMENT_NAMES).
-var music_instrument := 0
+## The music's lead instrument (INSTRUMENT_NAMES), or -1: each seed picks its own.
+var music_instrument := -1
 
 # --- The next ride ---
+## Set from the date and time at launch (launch_seed), then one on each time the title
+## screen comes back.
 var ride_seed := 2026
+## How many times the title screen has opened since launch (not saved).
+var title_visits := 0
 var mountain: int = Mountain.TOWERING
 var path_width: int = PathWidth.MEDIUM
 var time_of_day: int = TimeOfDay.AFTERNOON
@@ -76,7 +80,15 @@ func _ready() -> void:
 	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
 		detail = Detail.PHONE # a phone's first run starts light (saved settings win)
 	load_settings()
+	# Every launch starts on a fresh seed: the date and time, MMDDHHmm (local time).
+	ride_seed = launch_seed()
 	apply()
+
+
+## The seed for a fresh launch: today's month, day, hour and minute, as MMDDHHmm.
+static func launch_seed() -> int:
+	var t := Time.get_datetime_dict_from_system()
+	return int("%02d%02d%02d%02d" % [t.month, t.day, t.hour, t.minute])
 
 
 ## Tree and grass amount for the detail setting.
@@ -159,12 +171,14 @@ func load_settings() -> void:
 	mountain = int(cf.get_value("ride", "mountain", mountain))
 	path_width = int(cf.get_value("ride", "path_width", path_width))
 	time_of_day = int(cf.get_value("ride", "time_of_day", time_of_day))
-	music_instrument = clampi(int(cf.get_value("audio", "instrument", music_instrument)), 0, INSTRUMENT_NAMES.size() - 1)
+	music_instrument = clampi(int(cf.get_value("audio", "instrument", music_instrument)), -1, INSTRUMENT_NAMES.size() - 1)
 	if int(cf.get_value("meta", "version", 1)) < 2:
 		# Saved before these defaults changed: take them now (once), as a new player would.
 		speed_blur = false
 		camera_style = 3 # Tight
 		path_width = PathWidth.MEDIUM
+	if int(cf.get_value("meta", "version", 1)) < 3:
+		music_instrument = -1 # each seed now picks its own instrument
 	for a in ACTIONS:
 		var events = cf.get_value("controls", a, null) if cf.has_section_key("controls", a) else null
 		if events is Array and not events.is_empty():
@@ -191,7 +205,7 @@ func next_time(t: int) -> int:
 
 ## True for an input event that means someone is playing (not the mouse resting, nor a
 ## stick drifting near its centre).
-static func is_player_input(event: InputEvent) -> bool:
+func is_player_input(event: InputEvent) -> bool:
 	if event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton:
 		return event.is_pressed()
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
@@ -231,11 +245,11 @@ func _add_action(action: String, keys: Array, buttons: Array) -> void:
 	InputMap.add_action(action, 0.2)
 	for k: int in keys:
 		var e := InputEventKey.new()
-		e.physical_keycode = k
+		e.physical_keycode = k as Key
 		InputMap.action_add_event(action, e)
 	for b: int in buttons:
 		var j := InputEventJoypadButton.new()
-		j.button_index = b
+		j.button_index = b as JoyButton
 		InputMap.action_add_event(action, j)
 
 

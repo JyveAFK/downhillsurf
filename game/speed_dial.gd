@@ -50,12 +50,12 @@ func _draw() -> void:
 	draw_arc(c, r - 9.0, _angle(max_kmh * 0.7), -PI * 0.5 + half, 24, Color(1.0, 0.55, 0.35, 0.45), 6.0, true)
 	var steps := 20
 	for i in steps + 1:
-		var a := _angle(max_kmh * float(i) / float(steps))
+		var ta := _angle(max_kmh * float(i) / float(steps))
 		var major := i % 2 == 0
 		var big := i % 10 == 0
 		var inner := r - (22.0 if big else (17.0 if major else 13.0))
-		var d := Vector2(cos(a), sin(a))
-		draw_line(c + d * inner, c + d * (r - 5.0), tick_color, 3.5 if big else (2.2 if major else 1.4), true)
+		var td := Vector2(cos(ta), sin(ta))
+		draw_line(c + td * inner, c + td * (r - 5.0), tick_color, 3.5 if big else (2.2 if major else 1.4), true)
 	# The needle: a tapered arm with a little tail, and a hub.
 	var a := _angle(_shown + randf_range(-1.0, 1.0) * jitter * max_kmh * 0.025)
 	var d := Vector2(cos(a), sin(a))
