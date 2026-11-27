@@ -10,11 +10,11 @@ enum Kind { CLOCK, SPEED, DISTANCE, DROP, STEP_OFF, SEED, REPLAY, DICE, HOME, UP
 @export var line_width := 2.6
 
 
-static func make(p_kind: Kind, size := 34.0, p_color := Color(1, 1, 1, 0.92)) -> Glyph:
+static func make(p_kind: Kind, px := 34.0, p_color := Color(1, 1, 1, 0.92)) -> Glyph:
 	var g := Glyph.new()
 	g.kind = p_kind
 	g.color = p_color
-	g.custom_minimum_size = Vector2(size, size)
+	g.custom_minimum_size = Vector2(px, px)
 	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return g
 

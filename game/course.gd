@@ -265,8 +265,8 @@ func _clear_of_hairpins(s0: float, s1: float) -> bool:
 
 func _plan_elevation(rng: RandomNumberGenerator, n: int) -> void:
 	# Grade profile: steady descent that eases off for the final approach.
-	var grade := PackedFloat32Array()
-	grade.resize(n)
+	var grades := PackedFloat32Array()
+	grades.resize(n)
 	for i in n:
 		var s := float(i)
 		# Steeper early, gentler later: a concave valley, so from high up you can see far
@@ -277,7 +277,7 @@ func _plan_elevation(rng: RandomNumberGenerator, n: int) -> void:
 		g *= lerpf(1.0, 0.5, smoothstep(1.0 / 45.0, 1.0 / 16.0, absf(curvatures[i])))
 		# Gentler along switchback legs, so the face they climb down is not a cliff.
 		g *= lerpf(1.0, 0.6, smoothstep(1.2, 1.38, absf(headings[i])))
-		grade[i] = g
+		grades[i] = g
 	# The last straight keeps a steady, gentle slope (FINAL_GRADE), so you roll on into the
 	# village instead of grinding to a halt; the rest of the drop is shared out above it.
 	var sum_w := 0.0
@@ -288,10 +288,10 @@ func _plan_elevation(rng: RandomNumberGenerator, n: int) -> void:
 		var w := smoothstep(length - final_approach - 160.0, length - final_approach, float(i))
 		ws[i] = w
 		sum_w += w
-		rest += (1.0 - w) * grade[i]
+		rest += (1.0 - w) * grades[i]
 	var scale := (start_elevation - end_elevation - FINAL_GRADE * sum_w) / maxf(rest, 0.001)
 	for i in n:
-		grade[i] = lerpf(grade[i] * scale, FINAL_GRADE, ws[i])
+		grades[i] = lerpf(grades[i] * scale, FINAL_GRADE, ws[i])
 	scale = 1.0
 	var waves := []
 	for i in 3:
@@ -310,7 +310,7 @@ func _plan_elevation(rng: RandomNumberGenerator, n: int) -> void:
 		var p := points[i]
 		p.y = y + bump * window
 		points[i] = p
-		y -= grade[i] * scale
+		y -= grades[i] * scale
 
 
 # --- Queries --------------------------------------------------------------------------

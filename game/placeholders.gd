@@ -181,6 +181,20 @@ static func flower_tuft() -> ArrayMesh:
 	return _finish(st)
 
 
+## How far a mesh reaches out from its origin across the ground (in plan, unscaled): used
+## to keep rocks clear of the road by their true size, however they are turned.
+static func reach(m: Mesh) -> float:
+	var r := 0.0
+	if m is ArrayMesh:
+		for si in m.get_surface_count():
+			for v: Vector3 in m.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]:
+				r = maxf(r, Vector2(v.x, v.z).length())
+	if r <= 0.0:
+		var b := m.get_aabb()
+		r = Vector2(maxf(absf(b.position.x), absf(b.end.x)), maxf(absf(b.position.z), absf(b.end.z))).length()
+	return r
+
+
 static func rock(p_seed: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = p_seed

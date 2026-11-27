@@ -411,9 +411,9 @@ func _build_model(props: PropSet) -> void:
 	_board = board_scene.instantiate()
 	if not _board is Board:
 		# A plain scene: wrap it, so its Deck tilts and its wheels spin.
-		var wrap := Board.new()
-		wrap.add_child(_board)
-		_board = wrap
+		var holder := Board.new()
+		holder.add_child(_board)
+		_board = holder
 	# The board stays level on the road (only its deck tilts); the rider leans.
 	add_child(_board)
 	_sprays.clear()

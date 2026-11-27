@@ -576,10 +576,10 @@ func _build_buildings(material: Material, props: PropSet) -> void:
 			var xf := Transform3D(Basis(Vector3.UP, yaw), Vector3(x, y - 0.4, zz))
 			if pick >= 0:
 				if pick < custom.size():
-					var mi := MeshInstance3D.new()
-					mi.mesh = custom[pick]
-					mi.transform = xf
-					add_child(mi)
+					var house := MeshInstance3D.new()
+					house.mesh = custom[pick]
+					house.transform = xf
+					add_child(house)
 				else:
 					var inst := scenes[pick - custom.size()].instantiate()
 					if inst is Node3D:

@@ -186,9 +186,56 @@ func _place_roadside() -> void:
 		s += stride
 
 
+## Metres between the outer edge of the road's sloped edge and the nearest part of a rock.
+const ROCK_GAP := 0.4
+
+
+## Each rock mesh's reach out from its middle across the ground (unscaled), so a rock can
+## be kept clear of the road by its true size.
+func _rock_radii() -> Array[float]:
+	var out: Array[float] = []
+	for m: Mesh in _meshes["rock"]:
+		var r := Placeholders.reach(m)
+		out.append(r)
+	return out
+
+
+## Where a rock reaching `radius` from its middle sits beside the road at `s`, on `side`
+## (-1 left, +1 right), with `gap` metres between it and the road's sloped edge; moved
+## further out where the road bends towards it. null if no spot nearby is clear.
+func _rock_spot(s: float, side: float, radius: float, gap: float) -> Variant:
+	var edge := course.half_width + WorldField.SHOULDER
+	var p := course.position(s)
+	var r := course.right(s) * side
+	var off := edge + gap + radius
+	for tries in 6:
+		var q := p + r * off
+		var short := edge + gap + radius - _road_gap(q, s)
+		if short <= 0.05:
+			return q
+		off += short + 0.3
+	return null
+
+
+## Distance across the ground from `q` to the road's centre line: the stretch near `s`
+## exactly, the rest (a bend or hairpin further on) from the field's grid.
+func _road_gap(q: Vector3, s: float) -> float:
+	var best := INF
+	if absf(field.road_run(q.x, q.z) - s) > 50.0:
+		best = field.road_distance(q.x, q.z) - WorldField.RES * 0.75
+	var a := maxi(0, int((s - 60.0) / Course.STEP))
+	var b := mini(course.points.size() - 1, int((s + 60.0) / Course.STEP))
+	for i in range(a, b + 1):
+		var c := course.points[i]
+		best = minf(best, Vector2(c.x - q.x, c.z - q.z).length())
+	return best
+
+
 func _place_rocks() -> void:
 	var hw := course.half_width
-	# Rocks in the cuttings: wherever the hill rises well above the road beside it.
+	var radii := _rock_radii()
+	# Rocks in the cuttings: wherever the hill rises well above the road beside it. Each sits
+	# with its whole footprint off the road and its sloped edge (see _rock_spot).
 	var s := 20.0
 	while s < course.length - 60.0:
 		for side: float in [-1.0, 1.0]:
@@ -199,33 +246,38 @@ func _place_rocks() -> void:
 			var probe := p + r * (hw + 11.0)
 			var rise := field.height_at(probe.x, probe.z) - p.y
 			if rise > 4.0 and _rng.randf() < 0.45:
-				var off := hw + WorldField.SHOULDER + _rng.randf_range(1.0, 7.0)
-				var q := p + r * off
 				var k := _rng.randf_range(1.6, 4.5)
-				_add("rock", Vector3(q.x, _ground(q.x, q.z) - k * 0.25, q.z), _rng.randf() * TAU, Vector3(k, k * _rng.randf_range(0.7, 1.2), k * _rng.randf_range(0.8, 1.3)), _rng.randf())
+				var scl := Vector3(k, k * _rng.randf_range(0.7, 1.2), k * _rng.randf_range(0.8, 1.3))
+				var v := _rng.randi() % radii.size()
+				var q: Variant = _rock_spot(s, side, radii[v] * maxf(scl.x, scl.z), ROCK_GAP + _rng.randf_range(0.3, 4.0))
+				if q != null:
+					_add("rock", Vector3(q.x, _ground(q.x, q.z) - k * 0.25, q.z), _rng.randf() * TAU, scl, _rng.randf(), v)
 		s += 7.0
-	# Rock gates: big boulders close on both sides, a narrow pass to dip between.
+	# Rock gates: big boulders on both sides, a pass to dip between, right at the road's edge.
 	for g in course.rock_gates:
 		for side: float in [-1.0, 1.0]:
 			for k in 3:
 				var gs: float = g + _rng.randf_range(-14.0, 14.0)
 				var p := course.position(gs)
-				var r := course.right(gs) * side
 				var size := _rng.randf_range(3.5, 6.0) if k == 0 else _rng.randf_range(1.8, 3.8)
-				var q := p + r * (hw + 1.2 + size * 0.55 + _rng.randf_range(0.0, 2.5))
-				_add("rock", Vector3(q.x, minf(_ground(q.x, q.z), p.y) - size * 0.2, q.z), _rng.randf() * TAU, Vector3(size, size * _rng.randf_range(0.9, 1.4), size), _rng.randf())
+				var scl := Vector3(size, size * _rng.randf_range(0.9, 1.4), size)
+				var v := _rng.randi() % radii.size()
+				var q: Variant = _rock_spot(gs, side, radii[v] * size, ROCK_GAP + _rng.randf_range(0.0, 1.5))
+				if q != null:
+					_add("rock", Vector3(q.x, minf(_ground(q.x, q.z), p.y) - size * 0.2, q.z), _rng.randf() * TAU, scl, _rng.randf(), v)
 	# Scattered rocks on the hills.
 	var size2 := field.size()
 	for i in int(size2.x * size2.y / 9000.0):
 		var x := field.origin.x + _rng.randf() * size2.x
 		var z := field.origin.y + _rng.randf() * size2.y
-		if field.road_distance(x, z) < hw + 8.0:
+		var k := _rng.randf_range(1.0, 5.0)
+		var v := _rng.randi() % radii.size()
+		if field.road_distance(x, z) - WorldField.RES < hw + WorldField.SHOULDER + 3.0 + radii[v] * k:
 			continue
 		var y := _ground(x, z)
 		if y < 2.0:
 			continue
-		var k := _rng.randf_range(1.0, 5.0)
-		_add("rock", Vector3(x, y - k * 0.3, z), _rng.randf() * TAU, Vector3(k, k * _rng.randf_range(0.6, 1.1), k), _rng.randf())
+		_add("rock", Vector3(x, y - k * 0.3, z), _rng.randf() * TAU, Vector3(k, k * _rng.randf_range(0.6, 1.1), k), _rng.randf(), v)
 
 
 func _place_cottages() -> void:

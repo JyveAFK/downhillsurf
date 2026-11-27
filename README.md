@@ -35,7 +35,7 @@ time of day (Morning, Afternoon, Sunset ride, Magic hour, Night, round again;
 
 | Control | Keyboard / pad | Touch |
 | --- | --- | --- |
-| Lean | A / D, arrow keys, left stick | hold the left or right half of the screen (or tilt the phone) |
+| Lean | A / D, arrow keys, left stick (how far you push it) | hold the left or right half of the screen: further out leans harder (or tilt the phone) |
 | Brake | S, Down, Space, pad A / right trigger | down arrow, bottom left |
 | Push off (slow) / tuck (fast) | W, Up, pad X | up arrow, bottom right |
 | Camera: tight / close / wide in hairpins / very close | C, pad Y | camera button, top middle |
@@ -49,7 +49,11 @@ Every control except R, N, M, B and F3 can be changed in Options.
 The touch controls are drawn only when they are wanted: Options, Touch controls is *Auto*
 (shown on a touch screen, including a phone's web browser), *Always on* or *Off*, so the
 desktop game never sees them. *Tilt the phone to steer* (off to start with) adds the
-phone's tilt to the lean. They are plain multi-touch input drawn by `game/hud.gd`, so they
+phone's tilt to the lean. Leaning by touch is graded: a finger just off the middle of the
+screen leans a little (`TOUCH_LEAN_MIN` on `Hud`), one out towards the edge leans fully
+(`TOUCH_LEAN_FULL`), and you can slide it sideways as you go; three chevrons on each side
+light up as far as you lean. A pad's stick is graded too, on a soft curve so small pushes
+make small corrections (`stick_response` on Main); keys still lean fully. They are plain multi-touch input drawn by `game/hud.gd`, so they
 work the same in a web build.
 
 Letting go of the controls still rides the road: the rider leans into bends by themselves
@@ -166,8 +170,10 @@ goes hushed and muffled in tunnels, and resolves when you reach the village. The
 `lead_db`, `bass_db`, `pad_db` and `bell_db`, and `phrase_chance` sets how often a phrase
 starts.
 
-Options, *Instrument*, picks the lead: felt piano, electric piano, soft marimba, breathy
-flute or music box, all synthesised in code. To hear one away from the game,
+The seed also picks the style: the lead instrument (felt piano, electric piano, soft
+marimba, breathy flute or music box, all synthesised in code), whether the chords change
+every two bars or every three, how often phrases come and how high they sit. Options,
+*Instrument*, is *By seed* to start with; pick one there to keep it for every seed. To hear one away from the game,
 `tools/music_clip.tscn` plays a seed's tune with it (see the top of `tools/music_clip.gd`
 for recording it to a .wav).
 
@@ -184,6 +190,11 @@ turn the corner.
 Everything comes from the seed on the menu: the road's bends, rises and dips, tunnels,
 rock passes, the land, every tree, rock and cottage, and the clouds. The same seed is
 always the same ride; change it for a different one.
+
+Each launch starts on a fresh seed, the date and time as MMDDHHmm (`GameSettings.launch_seed`;
+11271751 is 17:51 on 27 November), and every time you come back to the title screen it moves
+on by one, as do *New seed* and the demo loop, so it is always changing. To ride the same
+seed again, take one off it on the title screen.
 
 ## The town that never gets closer
 
@@ -246,7 +257,8 @@ like, and set it as `props` on the Main node. Anything left empty keeps the buil
 placeholder. `game/prop_set.gd` documents every slot; in short:
 
 - **Planted in thousands (meshes only)**: conifers, broadleaf trees, bushes, grass, flowers,
-  rocks, about 1 unit tall with their base at the origin (they are scaled when placed), plus
+  rocks, about 1 unit tall with their base at the origin (they are scaled when placed; each
+  rock is kept clear of the road by how far its mesh reaches out, so none overhang it), plus
   tree and grass density sliders.
 - **Buildings (meshes or scenes)**: cottages and town houses, at real size, front facing
   +Z. A scene can carry its own particles, animation and scripts (chimney smoke, a turning

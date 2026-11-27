@@ -16,6 +16,11 @@ func _ready() -> void:
 		if arg == "--autoplay" or arg == "--demo" or arg.begins_with("--tour=") or arg.begins_with("--shots="):
 			get_tree().change_scene_to_file.call_deferred(MAIN)
 			return
+	# Back at the title: on to the next seed, so it is always changing (lower it by one to
+	# ride the same seed again). The first visit keeps the launch's date-and-time seed.
+	if GameSettings.title_visits > 0:
+		GameSettings.ride_seed += 1
+	GameSettings.title_visits += 1
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	theme = Ui.theme()
 	# The rider rolling slowly along a ridge high above the bay, the camera circling.
@@ -32,7 +37,7 @@ func _ready() -> void:
 	seed_row.add_theme_constant_override("separation", 10)
 	_seed_box = SpinBox.new()
 	_seed_box.min_value = 0
-	_seed_box.max_value = 999999
+	_seed_box.max_value = 99999999
 	_seed_box.value = GameSettings.ride_seed
 	_seed_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_seed_box.value_changed.connect(func(x: float) -> void: GameSettings.ride_seed = int(x))

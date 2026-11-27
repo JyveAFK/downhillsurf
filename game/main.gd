@@ -156,7 +156,7 @@ func _ready() -> void:
 	_camera.cull_mask &= ~(1 << (Hud.DIAL_LAYER - 1)) # the 3D speed dial has its own camera
 	add_child(_camera)
 	_camera.current = true
-	_camera.style = _camera_arg if _camera_arg >= 0 else GameSettings.camera_style
+	_camera.style = (_camera_arg if _camera_arg >= 0 else GameSettings.camera_style) as ChaseCamera.Style
 	_camera.end_distance = _endcam_arg if _endcam_arg > 0.0 else GameSettings.end_camera_distance
 	_camera.depth_blur = GameSettings.depth_blur_on()
 	if GameSettings.phone():
@@ -169,7 +169,7 @@ func _ready() -> void:
 	add_child(_hud)
 	_hud.resume_requested.connect(_resume)
 	_hud.restart_requested.connect(func() -> void: _on_ride_requested(run_seed))
-	_hud.new_seed_requested.connect(func() -> void: _on_ride_requested(randi() % 100000))
+	_hud.new_seed_requested.connect(func() -> void: _on_ride_requested(run_seed + 1))
 	_hud.title_requested.connect(_to_title)
 	_hud.use_dial(props.speed_dial if props != null else null)
 	_audio = RideAudio.new()
@@ -459,7 +459,7 @@ func _resume() -> void:
 	_hud.close_menu()
 	state = State.RIDING
 	# Settings may have changed in the options.
-	_camera.style = GameSettings.camera_style
+	_camera.style = GameSettings.camera_style as ChaseCamera.Style
 	_camera.end_distance = GameSettings.end_camera_distance
 	_camera.depth_blur = GameSettings.depth_blur_on()
 
@@ -544,7 +544,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_resume()
 		return
 	if event.is_action_pressed("camera") and state != State.LOADING:
-		_camera.style = (_camera.style + 1) % GameSettings.CAMERA_NAMES.size()
+		_camera.style = ((_camera.style + 1) % GameSettings.CAMERA_NAMES.size()) as ChaseCamera.Style
 		return
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
@@ -561,7 +561,17 @@ func _unhandled_input(event: InputEvent) -> void:
 				_on_ride_requested(run_seed)
 		KEY_N:
 			if state == State.RIDING or state == State.FINISHED:
-				_on_ride_requested(randi() % 100000)
+				_on_ride_requested(run_seed + 1)
+
+
+## Lean from a stick or keys (-1..1): a soft curve, so a small push on a stick leans a
+## little and the full throw (or a key) still leans fully. Godot already scales the stick
+## from its deadzone, so it starts from zero.
+@export_range(1.0, 3.0) var stick_response := 1.6
+
+
+func stick_curve(v: float) -> float:
+	return signf(v) * pow(absf(v), stick_response)
 
 
 func _process(delta: float) -> void:
@@ -576,7 +586,7 @@ func _process(delta: float) -> void:
 			_loop_on()
 			return
 	if state == State.RIDING:
-		var lean := clampf(Input.get_axis("lean_left", "lean_right") + _hud.touch_lean + _hud.tilt_lean(), -1.0, 1.0)
+		var lean := clampf(stick_curve(Input.get_axis("lean_left", "lean_right")) + _hud.touch_lean + _hud.tilt_lean(), -1.0, 1.0)
 		var brake := Input.get_action_strength("brake") + _hud.touch_brake
 		var push := Input.get_action_strength("push") + _hud.touch_push
 		if _autoplay or _demo:

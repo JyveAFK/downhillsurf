@@ -48,8 +48,8 @@ func _ready() -> void:
 			_changed())
 		left.add_child(Ui.row("Master volume" if bus == "Master" else bus, sl))
 		if bus == "Music":
-			left.add_child(Ui.row("Instrument", Ui.options(GameSettings.INSTRUMENT_NAMES, GameSettings.music_instrument, func(i: int) -> void:
-				GameSettings.music_instrument = i
+			left.add_child(Ui.row("Instrument", Ui.options(["By seed"] + GameSettings.INSTRUMENT_NAMES, GameSettings.music_instrument + 1, func(i: int) -> void:
+				GameSettings.music_instrument = i - 1
 				_changed())))
 	left.add_child(Ui.text("View", 26))
 	left.add_child(Ui.row("Camera", Ui.options(GameSettings.CAMERA_NAMES, GameSettings.camera_style, func(i: int) -> void:

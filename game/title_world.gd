@@ -100,9 +100,9 @@ func _ready() -> void:
 	var board_scene: PackedScene = props.board if props != null and props.board != null else load("res://game/board.tscn")
 	_board = board_scene.instantiate()
 	if not _board is Board:
-		var wrap := Board.new()
-		wrap.add_child(_board)
-		_board = wrap
+		var holder := Board.new()
+		holder.add_child(_board)
+		_board = holder
 	add_child(_board)
 	var rider_scene: PackedScene = props.rider_model if props != null and props.rider_model != null else load("res://game/rider_model.tscn")
 	var m := rider_scene.instantiate()
@@ -349,9 +349,13 @@ func _build_trees(foliage: Material, rock_mat: Material) -> void:
 	rmm.transform_format = MultiMesh.TRANSFORM_3D
 	rmm.mesh = rock_mesh
 	var rocks := []
+	# Whole rocks clear of the road and its sloped edge, as on the ride.
+	var edge := 3.6 + 0.35 + Road.VERGE_WIDTH + 0.4
+	var reach := Placeholders.reach(rock_mesh)
 	for i in 7:
 		var side := -1.0 if rng.randf() < 0.5 else 1.0
-		rocks.append([side * rng.randf_range(7.5, 30.0), rng.randf() * TILE, rng.randf_range(1.2, 3.5), rng.randf() * TAU])
+		var sz := rng.randf_range(1.2, 3.5)
+		rocks.append([side * (edge + reach * sz + rng.randf_range(0.0, 20.0)), rng.randf() * TILE, sz, rng.randf() * TAU])
 	rmm.instance_count = rocks.size() * TILES
 	var r := 0
 	for t in TILES:
