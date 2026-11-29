@@ -263,6 +263,10 @@ placeholder. `game/prop_set.gd` documents every slot; in short:
 - **Buildings (meshes or scenes)**: cottages and town houses, at real size, front facing
   +Z. A scene can carry its own particles, animation and scripts (chimney smoke, a turning
   windmill). Vertex alpha of about 0.5 marks a window that lights up at night.
+  `cottage_plinths` (on to start with) stands your cottages on a stone plinth where the
+  ground slopes; turn it off if your models carry their own, and each stands at the lowest
+  corner of the ground under it and digs into the slope.
+- **Tunnel gateways (scenes)**: `tunnel_portal_small` / `_medium` / `_large`, see below.
 - **Along the road**: `end_structure` (the finish: origin on the middle of the road, road
   along -Z), `street_light` (origin at its foot, road on its +X side; a node named `Glow`
   is shown when the lamps are on, and its lights are switched on near you), `rail_section`
@@ -356,8 +360,17 @@ Tunnel portals are placeholder concrete for now. The tube runs `Road.PORTAL_OUT`
 out past each end of the hill, and the portal stands there: a face with short wing walls out
 in front, and a solid block running back into the hill above the tube. The hill behind the
 face is kept just below the block's top (`WorldField.PORTAL_BLOCK`), and the ground is only
-opened right round the face, so no gap shows above or beside the portal. A model of your own
-could replace the portal boxes later (not wired up yet).
+opened right round the face, so no gap shows above or beside the portal.
+
+Your own tunnel gateways go in the PropSet's `tunnel_portal_small`, `tunnel_portal_medium`
+and `tunnel_portal_large` (for the Thin path, Medium road and Wide road). Origin at the base
+in the middle of the road at the opening, front (+Z) facing out of the tunnel; the same model
+stands at both ends. Leave openings of 5.2 x 4.1, 7.4 x 5.3 and 9.8 x 6.6 m (width x height,
+top corners cut off at 45 degrees). A size left empty uses the nearest one you gave, scaled
+to fit. The game measures your model's bounding box before shaping the land: the hidden
+block behind the face takes its width and height, and the hill is kept under its top, so no
+ground or gap shows above or beside it. A low kerb covers the opened ground just in front of
+each side of the opening.
 
 ## Look and feel settings
 
@@ -383,7 +396,8 @@ mobile browser starts on it the first time. For more, lower `grass_density` and
 
 ## Testing
 
-Command-line options (after `--`): `--seed=N`, `--autoplay` (ride hands-off with no menu),
+Command-line options (after `--`): `--seed=N`, `--props=res://my_props.tres` (ride with that
+PropSet), `--autoplay` (ride hands-off with no menu),
 `--fast=K` (K times speed), `--quit-on-finish`, `--tour=0.1,0.5,0.9` with `--shots=DIR`
 (save stills at those points of the run and quit), `--wide` / `--very-close` (start with
 that camera), `--offroad=0.3` (autoplay steers off onto the grass at 30% of the run, to

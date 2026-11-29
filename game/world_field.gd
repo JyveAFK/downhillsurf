@@ -140,6 +140,10 @@ func _build_band(band: int) -> void:
 	var portal_top := Road.PORTAL_TOP * Road.scale_for(hw)
 	# Half the width of the portal block (see Road), less a little.
 	var portal_wide := hw + maxf(7.0 * Road.scale_for(hw), 6.5) - 0.5
+	if course.portal_top > 0.0:
+		# A gateway of the player's own: its block is the size of the model.
+		portal_top = course.portal_top
+		portal_wide = course.portal_half_wide - 1.8
 	for jz in rows:
 		var z := origin.y + float(r0 + jz) * RES
 		var land_row := land.row(z)

@@ -30,6 +30,11 @@ extends Resource
 ## (chimney smoke, a turning windmill...).
 @export var cottages: Array[Mesh] = []
 @export var cottage_scenes: Array[PackedScene] = []
+## Your own cottages stand on a stone plinth where the ground slopes, as the built-in ones do.
+## Turn this off if your models carry their own plinth: each then stands at the lowest corner
+## of the ground under it (its floor at the origin) and digs into the slope, so give it a
+## plinth deep enough for the steepest plots. The built-in cottages always keep theirs.
+@export var cottage_plinths := true
 ## Houses and hotels in the seaside town.
 @export var town_houses: Array[Mesh] = []
 @export var town_house_scenes: Array[PackedScene] = []
@@ -48,6 +53,17 @@ extends Resource
 @export var rail_section: Mesh
 @export var rail_post: Mesh
 @export_range(1.0, 10.0) var rail_post_spacing := 4.0
+## Tunnel gateways of your own, one for each path width (Thin path, Medium road, Wide road),
+## used at both ends of every tunnel. Origin at the base, in the middle of the road at the
+## opening; front facing +Z, which is turned out of the tunnel towards the road. Openings to
+## leave (width x height, metres, from the road; the top corners cut off at 45 degrees):
+## small 5.2 x 4.1, medium 7.4 x 5.3, large 9.8 x 6.6. A size left empty uses the nearest one
+## you gave, scaled to fit; all empty = the built-in concrete. A hidden block the size of
+## your gateway (its bounding box) runs back into the hill behind it, so no ground or gap
+## shows above or beside it: make the face roughly fill that box, seen from the front.
+@export var tunnel_portal_small: PackedScene
+@export var tunnel_portal_medium: PackedScene
+@export var tunnel_portal_large: PackedScene
 
 @export_group("The ending")
 ## A one-off building in the village where the ride ends (a clock tower, a fountain...):
