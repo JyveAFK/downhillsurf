@@ -8,7 +8,8 @@ extends Node3D
 ## ride, for testing), --offroad=F (autoplay steers off onto the grass at F of the way down,
 ## to test stepping off), --wide / --very-close / --tight (start with that camera), --endcam=M (end orbit distance),
 ## --mountain=towering|long|steep, --path=thin|medium|wide,
-## --time=morning|afternoon|magic|night|sunset, --tour=F,F@deg,... (stills, then quit).
+## --time=morning|afternoon|magic|night|sunset, --tour=F,F@deg,... (stills, then quit),
+## --props=res://my_props.tres (ride with that PropSet).
 
 ## Use the choices below rather than the title screen's.
 @export var override_choices := false
@@ -102,6 +103,10 @@ func _ready() -> void:
 			var m: int = ["towering", "long", "steep"].find(arg.get_slice("=", 1).to_lower())
 			if m >= 0:
 				mountain = m
+		elif arg.begins_with("--props="):
+			var ps := load(arg.get_slice("=", 1)) as PropSet
+			if ps != null:
+				props = ps
 		elif arg.begins_with("--path="):
 			var m: int = ["thin", "medium", "wide"].find(arg.get_slice("=", 1).to_lower())
 			if m >= 0:
@@ -277,6 +282,15 @@ func _build(p_seed: int) -> void:
 			course.length = base_len
 			course.start_elevation = base_h * lerpf(1.0, mountain_scale, 0.25)
 	course.generate(run_seed)
+	# A tunnel gateway of your own: measured now, so the ground is shaped round its size.
+	var gate := Road.portal_choice(props, path_width, HALF_WIDTHS)
+	if gate[0] != null:
+		var box := Road.scene_bounds(gate[0])
+		var sc: float = gate[1]
+		var tube_top := 6.6 * Road.scale_for(course.half_width)
+		course.portal_top = maxf(box.end.y * sc, tube_top + 1.0)
+		course.portal_half_wide = maxf(maxf(-box.position.x, box.end.x) * sc, course.half_width + 1.3 + 0.6)
+		print("[Downhill] tunnel gateway %s at %.2fx: %.1f m wide, %.1f m tall" % [gate[0].resource_path.get_file(), sc, course.portal_half_wide * 2.0, course.portal_top])
 	land = Land.new(course)
 	land.ridge_height = 320.0 * lerpf(1.0, mountain_scale, 0.35)
 	land.peak_height = maxf(base_h * mountain_scale, course.start_elevation + 380.0)
@@ -309,6 +323,8 @@ func _build(p_seed: int) -> void:
 		road.rail_post = props.rail_post
 		road.rail_post_spacing = props.rail_post_spacing
 		road.end_structure = props.end_structure
+	road.portal_scene = gate[0]
+	road.portal_scale = gate[1]
 	_param(_mats.road, "half_width", course.half_width)
 	_param(_mats.road, "centre_line", 1.0 if path_width == 2 else 0.0)
 	_param(_mats.road, "edge_lines", 0.0 if path_width == 0 else 1.0)

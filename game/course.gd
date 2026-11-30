@@ -37,6 +37,10 @@ var points := PackedVector3Array() ## Centre line, y = road surface height.
 var headings := PackedFloat32Array()
 var curvatures := PackedFloat32Array() ## 1/m, positive turning right.
 var tunnels: Array[Vector2] = [] ## (start s, end s)
+## A tunnel gateway of the player's own (see Road.portal_choice): the top of its hidden block
+## above the road and the block's half width; -1 = the built-in concrete portal.
+var portal_top := -1.0
+var portal_half_wide := -1.0
 var rock_gates := PackedFloat32Array() ## s of narrow passes between big rocks.
 var crests := PackedFloat32Array() ## s of humps that hide the view ahead.
 var hairpins: Array[float] = [] ## s at the apex of each hairpin.

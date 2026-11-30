@@ -37,6 +37,10 @@ var rail_post: Mesh
 var rail_post_spacing := 4.0
 ## Optional: what the rider passes through at the finish. Null uses a stone arch.
 var end_structure: PackedScene
+## A tunnel gateway of the player's own (PropSet tunnel_portal_*, see portal_choice) and its
+## scale; null = the built-in concrete portals.
+var portal_scene: PackedScene
+var portal_scale := 1.0
 
 ## Per 2 m step, which sides have a guardrail (bit 1 = left, bit 2 = right). Props avoid them.
 var rails := PackedByteArray()
@@ -152,14 +156,30 @@ func _build_tunnel(t: Vector2) -> void:
 		var c := Color(0.86, 0.84, 0.8)
 		var side := 7.0 * k
 		var top := PORTAL_TOP * k # top of the face
-		Placeholders.box(pst, Transform3D(b, o + b.x * (hw + side * 0.5) + Vector3(0, top * 0.5 - 1.0, 0)), Vector3(side, top + 2.0, 1.6), c)
-		Placeholders.box(pst, Transform3D(b, o - b.x * (hw + side * 0.5) + Vector3(0, top * 0.5 - 1.0, 0)), Vector3(side, top + 2.0, 1.6), c)
-		Placeholders.box(pst, Transform3D(b, o + Vector3(0, (6.6 * k + top) * 0.5, 0)), Vector3(hw * 2.0 + 0.1, top - 6.6 * k + 0.2, 1.6), c)
-		Placeholders.box(pst, Transform3D(b, o + Vector3(0, top - 0.3, 0)), Vector3(hw * 2.0 + side * 2.0 + 0.6, 0.6, 2.0), c.darkened(0.15))
+		var wide := hw + maxf(side, 6.5)
+		var own := portal_scene != null
+		if own:
+			# The player's gateway, front (+Z) facing out of the tunnel; the hidden block
+			# behind it is the size of the model.
+			var out := b.z * -into
+			var g := portal_scene.instantiate() as Node3D
+			if g != null:
+				g.transform = Transform3D(Basis(Vector3.UP.cross(out), Vector3.UP, out).scaled(Vector3.ONE * portal_scale), o)
+				add_child(g)
+			top = course.portal_top
+			wide = course.portal_half_wide
+			# A kerb each side just outside the opening, over the strip of ground that is
+			# opened round the face (Terrain), in case the gateway does not reach down there.
+			for sx: float in [-1.0, 1.0]:
+				Placeholders.box(pst, Transform3D(b, o + b.x * sx * (hw + 0.45) - b.z * into * 1.6 + Vector3(0, -0.7, 0)), Vector3(1.9, 1.5, 3.2), c.darkened(0.1))
+		else:
+			Placeholders.box(pst, Transform3D(b, o + b.x * (hw + side * 0.5) + Vector3(0, top * 0.5 - 1.0, 0)), Vector3(side, top + 2.0, 1.6), c)
+			Placeholders.box(pst, Transform3D(b, o - b.x * (hw + side * 0.5) + Vector3(0, top * 0.5 - 1.0, 0)), Vector3(side, top + 2.0, 1.6), c)
+			Placeholders.box(pst, Transform3D(b, o + Vector3(0, (6.6 * k + top) * 0.5, 0)), Vector3(hw * 2.0 + 0.1, top - 6.6 * k + 0.2, 1.6), c)
+			Placeholders.box(pst, Transform3D(b, o + Vector3(0, top - 0.3, 0)), Vector3(hw * 2.0 + side * 2.0 + 0.6, 0.6, 2.0), c.darkened(0.15))
 		# The portal is a solid block running back into the hill above the tube, so the ground
 		# behind the face (kept below its top, see WorldField) is always covered: no gap shows
 		# between the face and the hillside, from below or from above.
-		var wide := hw + maxf(side, 6.5)
 		var deep := WorldField.PORTAL_BLOCK + 1.0
 		# Keep its underside clear of the tube's ceiling where the road inside runs higher.
 		var rise := 0.0
@@ -171,7 +191,8 @@ func _build_tunnel(t: Vector2) -> void:
 			# Beside the tube under the block, down to below the ground.
 			Placeholders.box(pst, Transform3D(b, o + b.x * sx * (hw + 0.05 + (wide - hw) * 0.5) + b.z * into * (deep * 0.5) + Vector3(0, (6.6 * k + 0.3 - 3.0) * 0.5, 0)), Vector3(wide - hw - 0.1, 6.6 * k + 0.3 + 3.0, deep), c.darkened(0.06))
 			# Wing walls out in front, so the ground can be opened round the portal unseen.
-			Placeholders.box(pst, Transform3D(b, o + b.x * sx * (hw + side * 0.5) - b.z * into * (PORTAL_WINGS * 0.5) + Vector3(0, top * 0.35 - 1.0, 0)), Vector3(side, top * 0.7 + 2.0, PORTAL_WINGS), c.darkened(0.03))
+			if not own:
+				Placeholders.box(pst, Transform3D(b, o + b.x * sx * (hw + side * 0.5) - b.z * into * (PORTAL_WINGS * 0.5) + Vector3(0, top * 0.35 - 1.0, 0)), Vector3(side, top * 0.7 + 2.0, PORTAL_WINGS), c.darkened(0.03))
 		# Fill the two top corners of the opening down to the tube's chamfered ceiling.
 		for sx: float in [-1.0, 1.0]:
 			for dz: float in [-0.8, 0.8]:
@@ -231,6 +252,48 @@ static func _fill_runs(flags: PackedByteArray, value: int, shortest: int) -> voi
 
 
 ## Tunnels are made lower on narrower roads (1 on the wide road).
+## The player's tunnel gateway for `path_width` (0 thin, 1 medium, 2 wide) from `props`, and
+## its scale: [scene, scale], or [null, 1.0] for the built-in portals. A size left empty uses
+## the nearest one given (the larger on a tie), scaled to the opening this path needs.
+static func portal_choice(props: PropSet, p_path_width: int, half_widths: Array) -> Array:
+	if props == null:
+		return [null, 1.0]
+	var given: Array = [props.tunnel_portal_small, props.tunnel_portal_medium, props.tunnel_portal_large]
+	var best := -1
+	for i in given.size():
+		if given[i] == null:
+			continue
+		var d := absi(i - p_path_width)
+		if best < 0 or d < absi(best - p_path_width) or (d == absi(best - p_path_width) and i > best):
+			best = i
+	if best < 0:
+		return [null, 1.0]
+	return [given[best], scale_for(half_widths[p_path_width]) / scale_for(half_widths[best])]
+
+
+## The box round everything a scene draws, in its own space (made once, then freed).
+static func scene_bounds(scene: PackedScene) -> AABB:
+	var root := scene.instantiate()
+	var box := AABB()
+	var first := true
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		stack.append_array(n.get_children())
+		if n is VisualInstance3D:
+			var xf := Transform3D()
+			var up: Node = n
+			while up != root and up != null:
+				if up is Node3D:
+					xf = (up as Node3D).transform * xf
+				up = up.get_parent()
+			var a := xf * (n as VisualInstance3D).get_aabb()
+			box = a if first else box.merge(a)
+			first = false
+	root.free()
+	return box
+
+
 func tunnel_scale() -> float:
 	return scale_for(course.half_width)
 

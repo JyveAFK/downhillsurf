@@ -349,7 +349,10 @@ func _place_cottages() -> void:
 					continue
 				mi = inst
 			var floor_y: float = ys.min()
-			if ys.max() - ys.min() > 1.2:
+			# Your own cottages can carry their own plinth: then they stand at the lowest corner
+			# and dig into the slope (PropSet.cottage_plinths off).
+			var own_plinth: bool = props != null and not props.cottage_plinths and (variant >= mesh_count or _custom["cottage"])
+			if ys.max() - ys.min() > 1.2 and not own_plinth:
 				floor_y = ys.max() - 0.4
 				var hgt: float = floor_y - float(ys.min()) + 0.8
 				Placeholders.box(plinths, Transform3D(Basis(Vector3.UP, yaw), Vector3(p.x, floor_y - hgt * 0.5, p.z)), Vector3(10.5, hgt, 10.5), Color(0.74, 0.71, 0.66))
