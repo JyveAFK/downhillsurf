@@ -7,10 +7,11 @@ extends Node3D
 ## --fast=K (K times speed), --quit-on-finish, --shots=DIR (save screenshots along the
 ## ride, for testing), --offroad=F (autoplay steers off onto the grass at F of the way down,
 ## to test stepping off), --wide / --very-close / --tight (start with that camera), --endcam=M (end orbit distance),
-## --mountain=towering|long|steep, --path=thin|medium|wide,
+## --mountain=towering|long|steep|alpine, --path=thin|medium|wide,
 ## --time=morning|afternoon|magic|night|sunset, --tour=F,F@deg,... (stills, then quit),
 ## --props=res://my_props.tres (ride with that PropSet), --bends=twisty|flowing|long,
-## --weather=clear|frosty|icy, --drift=F (autoplay holds the drift key at F, for testing).
+## --weather=clear|frosty|icy, --drift=F (autoplay holds the drift key at F, for testing),
+## --village=yes|no (whatever the seed says).
 
 ## Use the choices below rather than the title screen's.
 @export var override_choices := false
@@ -87,6 +88,7 @@ var _tour_yaw: Array[float] = []
 var _look_drag := Vector2.ZERO
 var _offroad := -1.0
 var _drift_arg := 0.0
+var _village_arg := -1 # --village=yes|no overrides the seed (testing)
 var _snow: CPUParticles3D
 var _snow_amount := 0
 var _camera_arg := -1
@@ -120,6 +122,8 @@ func _ready() -> void:
 				mountain = m
 		elif arg.begins_with("--drift="):
 			_drift_arg = float(arg.get_slice("=", 1)) # autoplay holds the drift key (testing)
+		elif arg.begins_with("--village="):
+			_village_arg = 1 if arg.get_slice("=", 1).to_lower() in ["yes", "1", "on", "true"] else 0
 		elif arg.begins_with("--bends="):
 			var m: int = ["twisty", "flowing", "long"].find(arg.get_slice("=", 1).to_lower())
 			if m >= 0:
@@ -393,6 +397,7 @@ func _build(p_seed: int) -> void:
 	await get_tree().process_frame
 	town = Town.new()
 	town.name = "Town"
+	town.village = Town.seed_has_village(run_seed) if _village_arg < 0 else _village_arg == 1
 	_world.add_child(town)
 	town.build(course, field, _mats.terrain, _mats.toon, _mats.foliage, _mats.road, props)
 	town.moved.connect(_on_town_moved)
@@ -744,15 +749,22 @@ func _process(delta: float) -> void:
 	var ride_s := course.length if _rider.coasting else _rider.s
 	var dark := course.tunnel_ramp(ride_s, 10.0)
 	RenderingServer.global_shader_parameter_set("tunnel_dark", dark)
-	if _snow != null and _snow_amount > 0:
-		# No snow falling inside the tunnels.
-		_snow.visible = dark < 0.6
-		_snow.emitting = dark < 0.3
 	if town:
 		town.update(delta, _camera, ride_s, _rider.world_position())
 		_param(_mats.water, "town_offset", town.position)
 		var inland := town.inland_distance(_camera.global_position)
 		_surf_near = 1.0 - smoothstep(40.0, 600.0, inland)
+		var stopped := _rider.arrival_time if _rider.has_arrived else _rider.ride_time
+		town.set_clock(_daylight.clock_hours(clampf(ride_s / course.length, 0.0, 1.0), stopped), stopped)
+	if _snow != null and _snow_amount > 0:
+		# No snow falling inside the tunnels, and none down by the sea: it thins out as the
+		# road comes down to the last couple of hundred metres above the water and the shore.
+		var above_sea := _camera.global_position.y # the sea is at 0
+		var by_sea := maxf(1.0 - smoothstep(40.0, 220.0, above_sea), _surf_near)
+		var k := 1.0 - by_sea
+		_snow.color.a = 0.85 * k
+		_snow.visible = dark < 0.6 and k > 0.01
+		_snow.emitting = dark < 0.3 and k > 0.05
 	_audio.update(delta, _rider.speed if state == State.RIDING else 0.0, dark > 0.5, rough, _rider.drift * lerpf(0.5, 1.0, _rider.ice), _rider.ice)
 	_audio.update_surf(delta, _surf_near)
 	_music.speed = clampf(_rider.speed / 18.0, 0.0, 1.0)

@@ -68,6 +68,23 @@ func preset(t: int, elev: float, azim: float) -> Dictionary:
 			}
 
 
+## The time of day shown on the clock at the end, in hours (14.5 = half past two):
+## each preset has its own hour, and the clock runs on with the ride's own `seconds`.
+## Sunset ride moves from mid afternoon to magic hour as you come down.
+func clock_hours(progress: float, seconds: float) -> float:
+	var h := 14.5
+	match time:
+		GameSettings.TimeOfDay.MORNING:
+			h = 9.0
+		GameSettings.TimeOfDay.MAGIC_HOUR:
+			h = 19.6
+		GameSettings.TimeOfDay.NIGHT:
+			h = 22.25
+		GameSettings.TimeOfDay.SUNSET_RIDE:
+			return lerpf(16.75, 19.6, smoothstep(0.1, 0.97, progress))
+	return h + seconds / 3600.0
+
+
 ## Apply the chosen time; `progress` (0..1 down the road) drives the Sunset ride.
 func update(progress: float) -> void:
 	var mix := 0.0

@@ -312,7 +312,27 @@ static func lighthouse() -> ArrayMesh:
 
 ## A village clock tower, about 27 m tall, origin at its base, front (a clock) facing +Z.
 ## The clock faces are marked as windows (vertex alpha 0.5), so they glow at night.
-static func clock_tower() -> ArrayMesh:
+## The clock tower's four faces (local transforms; each face looks out along its own +Z,
+## the middle of the dial at its origin). 0 faces +Z, 1 faces +X, 2 faces -Z, 3 faces -X.
+static func clock_faces() -> Array[Transform3D]:
+	var out: Array[Transform3D] = []
+	for k in 4:
+		var b := Basis(Vector3.UP, k * PI * 0.5)
+		out.append(Transform3D(b, b * Vector3(0, 21.0, 2.83)))
+	return out
+
+
+## A clock hand, origin at its pivot, pointing up (+Y, twelve o'clock), its face side +Z.
+static func clock_hand(length: float, width: float, color: Color) -> ArrayMesh:
+	var st := _begin()
+	box(st, Transform3D(Basis(), Vector3(0, length * 0.5 - 0.15, 0)), Vector3(width, length + 0.3, 0.05), color)
+	box(st, Transform3D(Basis(), Vector3.ZERO), Vector3(0.22, 0.22, 0.07), color.darkened(0.2))
+	return _finish(st)
+
+
+## The clock tower. With `hands` false its faces are left bare (the town adds hands that
+## move); `ride_faces` lists the faces drawn in the stopwatch's paler blue.
+static func clock_tower(hands := true, ride_faces: Array[int] = []) -> ArrayMesh:
 	var st := _begin()
 	var stone := Color(0.9, 0.85, 0.76)
 	var trim := Color(0.78, 0.72, 0.64)
@@ -326,13 +346,20 @@ static func clock_tower() -> ArrayMesh:
 	box(st, Transform3D(Basis(), Vector3(0, 21.0, 0)), Vector3(5.6, 4.2, 5.6), stone)
 	box(st, Transform3D(Basis(), Vector3(0, 23.2, 0)), Vector3(6.1, 0.4, 6.1), trim)
 	# A clock on each side: a pale face, a rim, and the hands at ten to two.
+	var faces := clock_faces()
 	for k in 4:
-		var b := Basis(Vector3.UP, k * PI * 0.5)
-		var face := Transform3D(b, b * Vector3(0, 21.0, 2.83))
+		var face := faces[k]
+		var ride := ride_faces.has(k)
 		box(st, face, Vector3(3.0, 3.0, 0.08), trim.darkened(0.2))
-		box(st, face * Transform3D(Basis(), Vector3(0, 0, 0.05)), Vector3(2.6, 2.6, 0.06), Color(0.98, 0.96, 0.88, 0.5))
-		box(st, face * Transform3D(Basis(Vector3.BACK, 0.55), Vector3(-0.3, 0.42, 0.1)), Vector3(0.1, 1.0, 0.05), Color(0.12, 0.12, 0.14))
-		box(st, face * Transform3D(Basis(Vector3.BACK, -0.95), Vector3(0.36, 0.22, 0.1)), Vector3(0.1, 0.8, 0.05), Color(0.12, 0.12, 0.14))
+		box(st, face * Transform3D(Basis(), Vector3(0, 0, 0.05)), Vector3(2.6, 2.6, 0.06), Color(0.86, 0.93, 1.0, 0.5) if ride else Color(0.98, 0.96, 0.88, 0.5))
+		# Hour marks: bigger at 12, 3, 6 and 9.
+		for m in 12:
+			var big := m % 3 == 0
+			var mark := Basis(Vector3.BACK, -m * TAU / 12.0)
+			box(st, face * Transform3D(mark, mark * Vector3(0, 1.08, 0.09)), Vector3(0.09 if not big else 0.14, 0.22 if not big else 0.3, 0.03), Color(0.2, 0.2, 0.24))
+		if hands:
+			box(st, face * Transform3D(Basis(Vector3.BACK, 0.55), Vector3(-0.3, 0.42, 0.1)), Vector3(0.1, 1.0, 0.05), Color(0.12, 0.12, 0.14))
+			box(st, face * Transform3D(Basis(Vector3.BACK, -0.95), Vector3(0.36, 0.22, 0.1)), Vector3(0.1, 0.8, 0.05), Color(0.12, 0.12, 0.14))
 	# A pointed roof with a little finial.
 	var top := Vector3(0, 28.0, 0)
 	var h := 3.2
