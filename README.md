@@ -91,7 +91,9 @@ road (`ice_tex` in `shaders/road.gdshader`, from `Course.plan_ice`), the hills t
 above the snow line (`snow_line` in `shaders/terrain.gdshader`), and in frosty and icy weather
 snow drifts down round you and the sky goes paler and hazier. Ice only changes how the board
 handles when you drift: without the drift key it grips as normal. None in the tunnels or on
-the last straight into the village. Snow lines are `snow_lines` on Main.
+the last straight into the village. Snow lines are `snow_lines` on Main. Whatever the
+weather, the falling snow thins out as the road comes down to the last 200 m or so above the
+sea and stops by the shore.
 
 ## The mountain
 
@@ -142,7 +144,24 @@ the land side of the seafront with benches facing the sea and a lamp at each cor
 tall stands on the sea side, and the village's buildings keep well back from it and from the
 whole seafront road (`setback` on `Town`, measured from each building's whole footprint).
 The ending landmark frames the back corner of the square: PropSet `ending_landmark`, or a
-clock tower whose faces glow at night. Out on the water in front of it a boat bobs at its
+clock tower whose faces glow at night. Its clocks keep two times. The faces towards the sea
+and onward along the road show the time of day (about 9:00 for Morning, 2:30 for Afternoon,
+from a quarter to five to twenty to eight across a Sunset ride, 7:35 at Magic hour, quarter
+past ten at Night, running on through the ride; `Daylight.clock_hours`). The faces towards
+where you stop and inland are a stopwatch in pale blue, with a red sweep hand: how long your
+ride took, minutes and seconds. Both stop when you reach the finish. In a landmark scene of
+your own, name the hands `HourHand`, `MinuteHand` (time of day) and `RideMinuteHand`,
+`RideSecondHand` (the ride), with any suffix for more faces (`HourHand2`...): each is
+turned about its own Z axis, clockwise as seen from its +Z side, from pointing up (+Y,
+twelve o'clock) as it stands in the scene.
+
+Not every seed has a village. About one in three (`Town.seed_has_village`, its own draw so the
+rest of the seed's road is unchanged) just comes down to the sea: the hills and the shore
+are there, but no houses, pier or lighthouse, and the town trick has nothing to do. The road
+runs a short way along the shore to a small paved stop with two benches facing the sea, two
+lamps, the clock, the boat and the island, and ends just past it at a kerb and a row of
+bollards. The ending plays out the same way. `--village=yes|no` on the command line
+overrides the seed for testing. Out on the water in front of it a boat bobs at its
 mooring: PropSet `ending_boat`, or `game/ending_boat.tscn` (put your model and particles
 under its `Float` node, which bobs and rocks). Further out, a big green island sits in the
 bay (`game/bay_island.gd`): it stays in its true place the whole ride, so you glimpse it
