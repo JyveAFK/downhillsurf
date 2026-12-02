@@ -24,6 +24,10 @@ var length: float = 3600.0
 ## Half the asphalt width (two lanes).
 var half_width: float = 3.6
 var start_elevation: float = 430.0 ## Set before generate().
+## How the road winds (GameSettings.Bends, set before generate()): 0 twisty (the classic),
+## 1 flowing (fewer, wider bends, at most one hairpin), 2 long runs (long, gently curving
+## stretches, no hairpins) for fast rides.
+var bends := 0
 var end_elevation: float = 3.2
 ## Metres of gentle, straight road at the end, rolling into the village.
 var final_approach: float = 170.0
@@ -119,6 +123,15 @@ func _plan_curvature(rng: RandomNumberGenerator, n: int) -> void:
 			for i in rng.randi_range(1, 3):
 				plan.append([rng.randf_range(0.45, 0.72), 1])
 	plan.sort_custom(func(a, b): return a[0] < b[0])
+	if bends == 1:
+		# Flowing: at most one single hairpin.
+		var keep := []
+		for item: Array in plan:
+			if keep.is_empty():
+				keep.append([item[0], 1])
+		plan = keep
+	elif bends >= 2:
+		plan.clear()
 	var s := 60 # a calm straight start
 	while s < bend_end:
 		if not plan.is_empty() and s >= int(plan[0][0] * float(n)) and s < stack_end:
@@ -126,12 +139,17 @@ func _plan_curvature(rng: RandomNumberGenerator, n: int) -> void:
 			s = _switchbacks(rng, s, item[1], stack_end)
 			continue
 		var kind := rng.randf()
-		if kind < 0.12:
-			var run := rng.randi_range(20, 60)
+		var straight: float = [0.12, 0.3, 0.45][bends]
+		if kind < straight:
+			var run := rng.randi_range(20, 60) if bends == 0 else (rng.randi_range(60, 200) if bends == 1 else rng.randi_range(150, 450))
 			s += run
 			_x += sin(_theta) * float(run)
 			continue
 		var angle := deg_to_rad(rng.randf_range(35.0, 125.0))
+		if bends == 1:
+			angle *= 0.6
+		elif bends >= 2:
+			angle *= 0.32
 		var dir := 1.0 if rng.randf() < 0.5 else -1.0
 		# Lean back towards the course direction and the middle of the land.
 		var pull := _theta + _x * 0.0012
@@ -140,10 +158,10 @@ func _plan_curvature(rng: RandomNumberGenerator, n: int) -> void:
 		elif pull < -0.35:
 			dir = 1.0
 		angle = minf(angle, MAX_HEADING - dir * _theta)
-		if angle < deg_to_rad(12.0):
+		if angle < deg_to_rad(12.0 * [1.0, 0.6, 0.32][bends]):
 			dir = -dir
-			angle = minf(deg_to_rad(rng.randf_range(30.0, 90.0)), MAX_HEADING - dir * _theta)
-		var radius := rng.randf_range(24.0, 60.0)
+			angle = minf(deg_to_rad(rng.randf_range(30.0, 90.0)) * [1.0, 0.6, 0.32][bends], MAX_HEADING - dir * _theta)
+		var radius: float = rng.randf_range(24.0, 60.0) * [1.0, 2.2, 5.0][bends]
 		var count := mini(int(maxf(angle * PI * 0.5 * radius, 40.0)), bend_end - s)
 		if count < 20:
 			break
@@ -333,6 +351,50 @@ func heading(s: float) -> float:
 	var f := clampf(s / STEP, 0.0, float(last_index()))
 	var i := mini(int(f), last_index() - 1)
 	return lerpf(headings[i], headings[i + 1], f - float(i))
+
+
+## Ice on the road: 0 dry to 1 sheet ice, every ICE_STEP metres (see plan_ice).
+const ICE_STEP := 4.0
+var ice := PackedFloat32Array()
+
+
+## Lay ice along the road: patches above `snow_line` (metres; they thicken higher up), and
+## patches anywhere for `cover` (0 none, up to about 0.85 most of the road). None in the
+## tunnels or on the last straight into the village.
+func plan_ice(snow_line: float, cover: float) -> void:
+	var n := int(length / ICE_STEP) + 2
+	ice.resize(n)
+	var noise := FastNoiseLite.new()
+	noise.seed = run_seed * 31 + 7
+	noise.frequency = 1.0 / 70.0
+	noise.fractal_octaves = 2
+	for i in n:
+		var d := float(i) * ICE_STEP
+		var y := position(d).y
+		var high := smoothstep(snow_line - 60.0, snow_line + 160.0, y)
+		var c := clampf(maxf(high * lerpf(0.55, 0.9, smoothstep(snow_line, snow_line + 600.0, y)), cover), 0.0, 0.95)
+		var t := 1.0 - 2.0 * c
+		var v := 0.0 if c <= 0.0 else smoothstep(t - 0.12, t + 0.12, noise.get_noise_1d(d))
+		v *= 1.0 - tunnel_ramp(d, 6.0)
+		v *= 1.0 - smoothstep(finish_s() - 220.0, finish_s() - 80.0, d)
+		ice[i] = v
+
+
+## How icy the road is at `s` (0 dry, 1 sheet ice).
+func ice_at(s: float) -> float:
+	if ice.is_empty():
+		return 0.0
+	var f := clampf(s / ICE_STEP, 0.0, float(ice.size() - 1))
+	var i := mini(int(f), ice.size() - 2)
+	return lerpf(ice[i], ice[i + 1], f - float(i))
+
+
+## The ice as a one-row texture (red = ice, one texel per ICE_STEP metres) for the road shader.
+func ice_texture() -> ImageTexture:
+	var img := Image.create(maxi(ice.size(), 1), 1, false, Image.FORMAT_R8)
+	for i in ice.size():
+		img.set_pixel(i, 0, Color(ice[i], 0, 0))
+	return ImageTexture.create_from_image(img)
 
 
 func curvature(s: float) -> float:

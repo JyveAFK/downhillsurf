@@ -44,7 +44,9 @@ func _ready() -> void:
 	seed_row.add_child(_seed_box)
 	seed_row.add_child(Ui.button("Random", func() -> void: _seed_box.value = randi() % 100000))
 	v.add_child(Ui.row("Seed", seed_row, 150.0))
-	v.add_child(Ui.row("Mountain", Ui.options(["Towering: big peak, high view", "Long: 3x higher, longer road", "Steep: 3x higher, same length"], GameSettings.mountain, func(i: int) -> void: GameSettings.mountain = i), 150.0))
+	v.add_child(Ui.row("Mountain", Ui.options(["Towering: big peak, high view", "Long: 3x higher, longer road", "Steep: 3x higher, same length", "Alpine: a massive snowy mountain"], GameSettings.mountain, func(i: int) -> void: GameSettings.mountain = i), 150.0))
+	v.add_child(Ui.row("Bends", Ui.options(["Twisty: hairpins and curves", "Flowing: wider, gentler bends", "Long runs: long, fast stretches"], GameSettings.bends, func(i: int) -> void: GameSettings.bends = i), 150.0))
+	v.add_child(Ui.row("Weather", Ui.options(["Clear: ice only high up", "Frosty: icy patches", "Icy: snow and lots of ice"], GameSettings.weather, func(i: int) -> void: GameSettings.weather = i), 150.0))
 	v.add_child(Ui.row("Path", Ui.options(["Thin: a gravel path", "Medium: a narrow lane", "Wide: a two-lane road"], GameSettings.path_width, func(i: int) -> void:
 		GameSettings.path_width = i
 		_world.set_path(i)), 150.0))
@@ -63,7 +65,7 @@ func _ready() -> void:
 		quit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		buttons.add_child(quit)
 	v.add_child(buttons)
-	v.add_child(Ui.text("Lean A / D · Brake S or Space · W push off, or tuck when rolling\nRun out onto the grass to stop and look around · C camera · Esc menu", 15))
+	v.add_child(Ui.text("Lean A / D · Brake S or Space · W push off, or tuck when rolling · Hold Ctrl to drift\nRun out onto the grass to stop and look around · C camera · Esc menu", 15))
 	_menu.custom_minimum_size = Vector2(600, 0)
 	# On the left, leaving the right for the rider.
 	_menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE, 48)

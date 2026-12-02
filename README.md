@@ -62,14 +62,36 @@ five minutes on the Towering and Steep mountains, and about sixteen on the Long 
 
 Speed has a soft top (`top_speed_kmh` on the Main node, 70 to start with): the air drags
 much harder as you near it, so you ease into it rather than hit a wall. Tucking runs a
-little past it. The speed shows as a dial in the top left: no
-numbers, just ticks from 0 to 100 km/h and a needle. It is a small 3D object
+little past it. Flowing roads raise it to 90 km/h and Long runs to 120 (see Bends; the drag
+eases off to match, `GameSettings.BENDS_TOP_KMH`). The speed shows as a dial in the top left: no
+numbers, just ticks from 0 to 100 km/h and a needle, which runs on past the end of the
+scale on the fast roads (`SpeedDial3D.OVERRUN`). It is a small 3D object
 (`game/speed_dial_3d.tscn`), lit by the same sun and sky light as the world, and it turns
 with your view so the light moves across it as you ride round bends.
 
 Braking also lets you turn tighter: the board digs its edges in, leans further and grips
 better the harder you brake (`brake_carve_lean`, `brake_carve_steer` on `Rider`), so you can
 scrub speed and carve round a sharp hairpin without running wide.
+
+**Drifting.** Hold Ctrl (pad LB or RB, or the round skid button above the brake arrow on a
+touch screen) and the board breaks loose: it turns into the bend as it slides, grips less,
+and lets you lean a little deeper, so a careful lean holds a gentle slide round the corner.
+On a dry road it is only a little slide that scrubs some speed; on ice it slides much
+further and keeps its speed. Let go and it grips again. A white spray flies from the wheels
+and a soft hiss rises with it. The feel is set on `Rider`: `drift_slip_dry` / `_ice` (how far
+the board turns), `drift_grip_dry` / `_ice` (grip kept), `drift_scrub_dry` / `_ice`.
+
+## Weather and ice
+
+Weather on the title screen: **Clear** (to start with) has ice only high up, in patches
+above the snow line (1,400 m, so on the Alpine mountain); **Frosty** brings the snow line
+down to 800 m and lays icy patches anywhere along the road; **Icy** brings snow down to 420 m
+and ices most of the road. Ice shows as a glassy blue-grey sheen with frost streaks on the
+road (`ice_tex` in `shaders/road.gdshader`, from `Course.plan_ice`), the hills turn white
+above the snow line (`snow_line` in `shaders/terrain.gdshader`), and in frosty and icy weather
+snow drifts down round you and the sky goes paler and hazier. Ice only changes how the board
+handles when you drift: without the drift key it grips as normal. None in the tunnels or on
+the last straight into the village. Snow lines are `snow_lines` on Main.
 
 ## The mountain
 
@@ -81,6 +103,16 @@ by `mountain_scale` (3):
 - **Long**: starts 3x higher, with a road 3x longer at about the same steepness.
 - **Steep**: starts 3x higher on the usual length of road. Hairpins on this one need real
   braking.
+- **Alpine**: a massive mountain, twice as high as Long (about 2,600 m) on a road twice as
+  long (21.6 km), snowy up top with icy patches on the high road. It takes longer to build
+  (about 11 s on a desktop) and a long while to ride.
+
+## Bends
+
+Bends on the title screen (`bends` on Main, `Course.bends`): **Twisty** is the classic road
+(the same seeds give the same roads as before); **Flowing** has fewer, wider bends and at
+most one hairpin; **Long runs** has long, gently curving stretches with no hairpins, for
+fast rides. The town has fewer places to hide on long runs, so it shows more often.
 
 Trees thin out to open meadows high up, and cottages on steep ground stand on stone bases.
 
@@ -396,7 +428,8 @@ mobile browser starts on it the first time. For more, lower `grass_density` and
 
 ## Testing
 
-Command-line options (after `--`): `--seed=N`, `--props=res://my_props.tres` (ride with that
+Command-line options (after `--`): `--mountain=alpine`, `--bends=twisty|flowing|long`,
+`--weather=clear|frosty|icy`, `--drift=F` (autoplay holds the drift key), `--seed=N`, `--props=res://my_props.tres` (ride with that
 PropSet), `--autoplay` (ride hands-off with no menu),
 `--fast=K` (K times speed), `--quit-on-finish`, `--tour=0.1,0.5,0.9` with `--shots=DIR`
 (save stills at those points of the run and quit), `--wide` / `--very-close` (start with

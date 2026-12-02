@@ -33,7 +33,8 @@ enum Mode { RIDE, OFF }
 ## Soft top speed in m/s: air drag builds up steeply as you near it (Main sets this from
 ## its top_speed_kmh). Tucking lets you run a little past it.
 @export var top_speed := 19.4
-@export var drag := 0.0055
+const DRAG := 0.0055
+@export var drag := DRAG
 ## Drag multiplier while tucked.
 @export var tuck_drag := 0.5
 @export var rolling := 0.12
@@ -46,6 +47,17 @@ enum Mode { RIDE, OFF }
 @export var lean_response := 6.0
 ## How far onto the grass the board can run, past the asphalt edge.
 @export var grass_reach := 2.0
+## Drifting (hold the drift key): the board slides, turned into the bend, and grips less, so
+## a careful lean holds a gentle slide. A little on a dry road, much more on ice
+## (Course.ice_at). Slide angle (radians) at full drift, dry and on ice:
+@export var drift_slip_dry := 0.14
+@export var drift_slip_ice := 0.55
+## Share of the lean's grip kept while drifting, dry and on ice.
+@export var drift_grip_dry := 0.85
+@export var drift_grip_ice := 0.6
+## Speed scrubbed off by a full slide (m/s^2), dry and on ice.
+@export var drift_scrub_dry := 0.6
+@export var drift_scrub_ice := 0.35
 
 var course: Course
 ## The seafront road to coast along after the ride (null: just stop at the end).
@@ -80,6 +92,13 @@ var lean := 0.0 ## Radians, + to the right.
 var input_lean := 0.0
 var input_brake := 0.0
 var input_push := 0.0
+var input_drift := 0.0
+## 0..1: how far into a drift the board is (eases in and out with the key).
+var drift := 0.0
+## Radians the board is turned off its line of travel by the slide (+ right).
+var slip := 0.0
+## How icy the road is under the board now (0..1).
+var ice := 0.0
 var riding := false
 var ride_time := 0.0
 var tucked := false
@@ -92,6 +111,7 @@ var rough := 0.0
 ## Metres the board and rider jump up and down on rough ground, at full `rough`.
 @export var judder_height := 0.014
 var _sprays: Array[OffroadSpray] = []
+var _ice_sprays: Array[OffroadSpray] = []
 var _rough_rng := RandomNumberGenerator.new()
 
 var _lat_speed := 0.0
@@ -136,6 +156,9 @@ func reset() -> void:
 	_lean_vel = 0.0
 	_lat_speed = 0.0
 	_yaw = 0.0
+	drift = 0.0
+	slip = 0.0
+	ice = 0.0
 	ride_time = 0.0
 	riding = false
 	mode = Mode.RIDE
@@ -200,7 +223,8 @@ func _physics(delta: float) -> void:
 	# you run wide onto the grass, which slows you).
 	var k_ahead := _curvature_ahead(6.0, 40.0)
 	if k_ahead > 0.002 and input_brake < 0.05 and not tucked:
-		var v_safe := sqrt(g * tan(max_lean * 0.9) / k_ahead)
+		var held := 1.0 - drift * (1.0 - lerpf(drift_grip_dry, drift_grip_ice, ice)) # less grip in a drift
+		var v_safe := sqrt(g * tan(max_lean * 0.9) * held / k_ahead)
 		# Narrower paths leave less room to run wide, so ease off more.
 		var over := speed - v_safe * lerpf(0.8, 1.1, clampf((hw - 1.3) / 2.3, 0.0, 1.0))
 		if over > 0.0:
@@ -227,6 +251,12 @@ func _physics(delta: float) -> void:
 		acc -= 0.3 * on_grass
 	elif on_grass > 0.0 and speed > 0.0:
 		acc -= 1.2 + 3.2 * on_grass
+	# Drifting: the slide scrubs off a little speed (more on a dry road, which bites).
+	ice = 0.0 if coasting else course.ice_at(s)
+	var want := input_drift if (not has_arrived and speed > 4.0 and on_grass <= 0.0 and mode == Mode.RIDE) else 0.0
+	drift = move_toward(drift, want, delta * (3.0 if want > drift else 2.0))
+	var slide := lerpf(0.3, 1.0, ice) # how much the drift does here
+	acc -= lerpf(drift_scrub_dry, drift_scrub_ice, ice) * drift * clampf(speed / 10.0, 0.0, 1.0)
 	speed += acc * delta
 	if speed > 0.3 and brake < 0.05 and on_grass <= 0.0 and not has_arrived:
 		speed = maxf(speed, min_speed)
@@ -234,7 +264,9 @@ func _physics(delta: float) -> void:
 	top_speed_reached = maxf(top_speed_reached, speed)
 	# Leaning: a spring towards the target, so it eases in and out of every bend.
 	var k := course.curvature(s + speed * 0.3)
-	var need := atan(speed * speed * k / g)
+	# While drifting the board grips less, so holding the line takes a deeper lean.
+	var grip := 1.0 - drift * (1.0 - lerpf(drift_grip_dry, drift_grip_ice, ice))
+	var need := atan(speed * speed * k / (g * grip))
 	# On narrower paths the assist leans more fully into bends (less room to run wide).
 	var helped := lerpf(assist, maxf(assist, 0.97), clampf((3.6 - hw) / 2.3, 0.0, 1.0))
 	var steer := 0.0 if has_arrived else input_lean # after the finish the path steers
@@ -243,12 +275,12 @@ func _physics(delta: float) -> void:
 	# Braking: dig the edges in and carve, so you can turn tighter (and hold the inside of a
 	# hairpin) while you scrub speed.
 	var carve := 0.0 if has_arrived else clampf(input_brake, 0.0, 1.0) * clampf(speed / 4.0, 0.0, 1.0)
-	var lean_max := max_lean + brake_carve_lean * carve
-	var target := clampf(need * maxf(helped, lerpf(helped, 1.0, carve)) + steer * lean_max * 0.8 * (1.0 + brake_carve_steer * carve), -lean_max, lean_max)
+	var lean_max := max_lean + brake_carve_lean * carve + 0.12 * drift
+	var target := clampf(need * maxf(helped, lerpf(helped, 1.0, carve)) + steer * lean_max * 0.8 * (1.0 + brake_carve_steer * carve + 0.35 * drift), -lean_max, lean_max)
 	var wl := lean_response * (1.0 + 0.4 * carve)
 	_lean_vel += (wl * wl * (target - lean) - 2.0 * wl * _lean_vel) * delta
 	lean = clampf(lean + _lean_vel * delta, -lean_max, lean_max)
-	var pull := g * tan(lean) - speed * speed * course.curvature(s)
+	var pull := g * tan(lean) * grip - speed * speed * course.curvature(s)
 	if on_grass <= 0.0:
 		# Drift gently back towards the middle (more firmly on narrow paths).
 		pull -= lateral * 0.25 * clampf(3.6 / hw, 1.0, 3.0) * (1.0 - absf(steer))
@@ -257,7 +289,10 @@ func _physics(delta: float) -> void:
 	elif _rejoin > 0.0:
 		pull -= signf(lateral) * 2.5
 	_lat_speed += pull * delta
-	_lat_speed *= exp(-delta * (1.6 + 1.4 * carve)) # carving grips: less sliding wide
+	_lat_speed *= exp(-delta * (1.6 + 1.4 * carve) * (1.0 - 0.55 * drift * slide)) # carving grips: less sliding wide; drifting slides
+	# The board turns into the bend as it slides.
+	var slip_want := drift * lerpf(drift_slip_dry, drift_slip_ice, ice) * clampf(lean / max_lean, -1.0, 1.0) * clampf(speed / 10.0, 0.0, 1.0)
+	slip = lerpf(slip, slip_want, 1.0 - exp(-delta * 3.5))
 	if speed < 0.2:
 		_lat_speed *= exp(-delta * 6.0)
 	lateral += _lat_speed * delta
@@ -335,7 +370,9 @@ func _place() -> void:
 	var f := course.frame(s)
 	var yaw_target := atan2(_lat_speed, maxf(speed, 1.5))
 	_yaw = lerpf(_yaw, yaw_target, 0.25)
-	var b := f.basis * Basis(Vector3.UP, -_yaw)
+	if mode != Mode.RIDE:
+		slip = lerpf(slip, 0.0, 0.2)
+	var b := f.basis * Basis(Vector3.UP, -_yaw - slip)
 	var origin := f.origin + f.basis.x * lateral + f.basis.y * 0.04
 	# Past the asphalt the board runs down the road's sloping edge onto the ground.
 	var out := absf(lateral) - (course.half_width + 0.35)
@@ -350,6 +387,9 @@ func _place() -> void:
 		origin.y += _rough_rng.randf() * judder_height * rough
 	for sp in _sprays:
 		sp.set_strength(rough)
+	var icy_spray := drift * clampf(speed / 8.0, 0.0, 1.0) * lerpf(0.35, 1.0, ice) if mode == Mode.RIDE else 0.0
+	for sp in _ice_sprays:
+		sp.set_strength(icy_spray)
 	global_transform = Transform3D(b, origin)
 	if _lean_node == null:
 		return
@@ -422,6 +462,13 @@ func _build_model(props: PropSet) -> void:
 		sp.position = Vector3(x, 0.04, 0.34) # behind the back wheels
 		add_child(sp)
 		_sprays.append(sp)
+	_ice_sprays.clear()
+	for z: float in [-0.3, 0.3]:
+		var sp := OffroadSpray.new()
+		sp.make_icy()
+		sp.position = Vector3(0.0, 0.04, z) # under the wheels, front and back
+		add_child(sp)
+		_ice_sprays.append(sp)
 	var rider_scene: PackedScene = props.rider_model if props != null and props.rider_model != null else load("res://game/rider_model.tscn")
 	var m := rider_scene.instantiate()
 	if m is RiderModel:

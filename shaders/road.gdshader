@@ -18,6 +18,13 @@ uniform float gravel = 0.0;
 uniform vec3 gravel_color : source_color = vec3(0.78, 0.72, 0.6);
 uniform vec3 gravel_light : source_color = vec3(0.88, 0.83, 0.72);
 uniform sampler2D patch_noise : filter_linear_mipmap, repeat_enable;
+// Ice along the road: red = 0 dry .. 1 sheet ice, one texel every ice_step metres along
+// (Course.ice_texture). ice_strength 0 turns it off (the town's roads).
+uniform sampler2D ice_tex : filter_linear, repeat_disable;
+uniform float ice_step = 4.0;
+uniform float ice_count = 1.0;
+uniform float ice_strength = 0.0;
+uniform vec3 ice_color : source_color = vec3(0.66, 0.75, 0.86);
 
 void fragment() {
 	float x = UV.x;
@@ -40,10 +47,18 @@ void fragment() {
 	// Past the asphalt: the sloping edge down into the ground, gravel and dust.
 	float verge = smoothstep(half_width + 0.36, half_width + 0.5, abs(x));
 	c = mix(c, mix(verge_color, verge_color * 0.85, n), verge);
+	// Ice: a pale, glassy sheen in patches, with frost streaks; the lines show through faintly.
+	float icy = ice_strength * texture(ice_tex, vec2((s / ice_step + 0.5) / ice_count, 0.5)).r;
+	float frost = texture(patch_noise, vec2(x * 0.35, s * 0.06)).r;
+	icy *= smoothstep(0.15, 0.45, icy + frost * 0.35 - 0.1) * (1.0 - verge * 0.6);
+	float streak = texture(patch_noise, vec2(x * 2.2, s * 0.02)).r;
+	// Glassy blue-grey with pale frost streaks, the road and its lines still showing through.
+	vec3 ice_c = ice_color * (0.9 + 0.12 * streak) + vec3(0.18) * smoothstep(0.62, 0.8, streak);
+	c = mix(c, ice_c, icy * 0.6);
 	float tunnel = COLOR.r;
 	float lamp = pow(max(0.0, cos(s / 12.0 * TAU)), 8.0) * smoothstep(5.0, 0.5, abs(x));
 	ALBEDO = c * (1.0 - 0.75 * tunnel);
 	EMISSION = vec3(1.0, 0.75, 0.4) * lamp * tunnel * 0.12;
-	ROUGHNESS = 0.9;
-	SPECULAR = 0.1;
+	ROUGHNESS = mix(0.9, 0.25, icy);
+	SPECULAR = mix(0.1, 0.5, icy);
 }

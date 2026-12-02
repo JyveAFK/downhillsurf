@@ -16,6 +16,9 @@ var _wind: AudioStreamPlayer
 ## Wheels on grass and gravel: a rough crunch, louder and quicker the faster you roll.
 @export_range(-40.0, 6.0) var crunch_db := -10.0
 var _crunch: AudioStreamPlayer
+## A sliding board (drifting): a soft hiss of wheels skating, brighter on ice.
+@export_range(-40.0, 6.0) var hiss_db := -14.0
+var _hiss: AudioStreamPlayer
 var _surf: AudioStreamPlayer
 var muted := false
 ## Gull calls by the sea.
@@ -42,6 +45,12 @@ func _ready() -> void:
 	_crunch.volume_db = -80.0
 	add_child(_crunch)
 	_crunch.play()
+	_hiss = AudioStreamPlayer.new()
+	_hiss.bus = "Wind"
+	_hiss.stream = _make_hiss()
+	_hiss.volume_db = -80.0
+	add_child(_hiss)
+	_hiss.play()
 	if surf_enabled:
 		_surf = AudioStreamPlayer.new()
 		_surf.bus = "Surf"
@@ -91,7 +100,12 @@ func gull_call(near := -1.0) -> void:
 
 ## Call every frame with the rider's speed (m/s), and `rough` (0 on the road, 1 well out on
 ## the grass).
-func update(delta: float, speed: float, in_tunnel: bool, rough := 0.0) -> void:
+func update(delta: float, speed: float, in_tunnel: bool, rough := 0.0, slide := 0.0, icy := 0.0) -> void:
+	if _hiss:
+		var amount := clampf(slide, 0.0, 1.0) * clampf(speed / 8.0, 0.0, 1.0)
+		var target := hiss_db - 50.0 * (1.0 - sqrt(amount)) if amount > 0.01 else -80.0
+		_hiss.volume_db = lerpf(_hiss.volume_db, target, 1.0 - exp(-delta * 8.0))
+		_hiss.pitch_scale = lerpf(0.85, 1.3, clampf(icy, 0.0, 1.0)) * lerpf(0.9, 1.1, clampf(speed / 25.0, 0.0, 1.0))
 	if _crunch:
 		var amount := clampf(rough, 0.0, 1.0) * clampf(speed / 6.0, 0.0, 1.0)
 		var target := crunch_db - 60.0 * (1.0 - sqrt(amount)) if amount > 0.01 else -80.0
@@ -192,6 +206,34 @@ func _make_crunch() -> AudioStreamWAV:
 		var bump := 0.75 + 0.25 * sin(t * TAU * 2.3) * sin(t * TAU * 0.9 + 1.0)
 		s[i] = (lp * 1.4 + crack_lp * 0.9) * bump * 0.5
 	# Fade the loop's ends into each other.
+	var fade := int(RATE * 0.2)
+	for i in fade:
+		var k := float(i) / float(fade)
+		s[i] = s[i] * k + s[n - fade + i] * (1.0 - k)
+	s.resize(n - fade)
+	var wav := _to_wav(s)
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = n - fade
+	return wav
+
+
+func _make_hiss() -> AudioStreamWAV:
+	# A skating hiss: bright noise (high-passed) with a slow scrape-like flutter.
+	var n := int(RATE * 2.0)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var w := rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * 0.35
+		lp2 += (lp - lp2) * 0.06
+		var flutter := 0.7 + 0.3 * sin(t * TAU * 7.0) * sin(t * TAU * 1.3 + 0.5)
+		s[i] = (lp - lp2) * flutter * 0.6
 	var fade := int(RATE * 0.2)
 	for i in fade:
 		var k := float(i) / float(fade)
