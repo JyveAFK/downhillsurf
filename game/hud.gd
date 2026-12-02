@@ -17,6 +17,7 @@ const TOUCH_LEAN_FULL := 0.8
 var _touch_lean_held := Vector2.ZERO # left, right
 var touch_brake := 0.0
 var touch_push := 0.0
+var touch_drift := 0.0
 var debug_visible := false
 
 var _menu: PanelContainer
@@ -112,7 +113,7 @@ func _ready() -> void:
 		_menu.visible = false
 		_options.visible = true, 46.0))
 	mv.add_child(Ui.button("Title screen", func() -> void: title_requested.emit(), 46.0))
-	mv.add_child(_text("Lean: A / D or Left / Right    Brake: S, Down or Space\nW or Up: push off when slow, tuck when rolling\nRun out onto the grass to stop and step off; W hops back on\nTouch: hold the left / right half to lean, brake (down arrow) and push (up arrow) in the bottom corners\nC camera · R restart · N new seed · M mute · B blur · F3 info · Esc menu", 16))
+	mv.add_child(_text("Lean: A / D or Left / Right    Brake: S, Down or Space\nW or Up: push off when slow, tuck when rolling    Hold Ctrl (pad LB / RB) to drift\nRun out onto the grass to stop and step off; W hops back on\nTouch: hold the left / right half to lean, brake (down arrow) and push (up arrow) in the bottom corners, drift above the brake\nC camera · R restart · N new seed · M mute · B blur · F3 info · Esc menu", 16))
 	_menu.visible = false
 	_menu.custom_minimum_size = Vector2(560, 0)
 	_options = OptionsMenu.new()
@@ -500,6 +501,7 @@ func _buttons(view: Vector2) -> Dictionary:
 	return {
 		"brake": [Vector2(big * 1.35, view.y - big * 1.35), big],
 		"push": [Vector2(view.x - big * 1.35, view.y - big * 1.35), big],
+		"drift": [Vector2(big * 1.35, view.y - big * 1.35 - big * 1.95), big * 0.7],
 		"pause": [Vector2(view.x * 0.5 - small * 1.4, small * 1.6), small],
 		"camera": [Vector2(view.x * 0.5 + small * 1.4, small * 1.6), small],
 	}
@@ -540,6 +542,7 @@ func _update_touch() -> void:
 	_touch_lean_held = Vector2(lean_l, lean_r)
 	touch_brake = 1.0 if held.has("brake") else 0.0
 	touch_push = 1.0 if held.has("push") else 0.0
+	touch_drift = 1.0 if held.has("drift") else 0.0
 	_touch_held = held
 	_touch_hint.queue_redraw()
 
@@ -577,7 +580,7 @@ func _draw_touch_hint() -> void:
 		_touch_hint.draw_circle(c, r, Color(1, 1, 1, 0.28 if on else 0.13))
 		_touch_hint.draw_arc(c, r, 0.0, TAU, 48, Color(1, 1, 1, 0.5), 2.0, true)
 		# Icons, not words: down arrow = brake, up arrow = push off / tuck.
-		var icon: int = {"brake": Glyph.Kind.DOWN, "push": Glyph.Kind.UP, "pause": Glyph.Kind.PAUSE, "camera": Glyph.Kind.CAMERA}[k]
+		var icon: int = {"brake": Glyph.Kind.DOWN, "push": Glyph.Kind.UP, "drift": Glyph.Kind.DRIFT, "pause": Glyph.Kind.PAUSE, "camera": Glyph.Kind.CAMERA}[k]
 		var half := r * (0.5 if r > 50.0 else 0.62)
 		Glyph.draw_icon(_touch_hint, icon, Rect2(c - Vector2(half, half), Vector2(half, half) * 2.0), Color(1, 1, 1, 0.85), maxf(2.0, r * 0.05))
 	# The two lean halves: three soft chevrons on each side, from the middle outwards, that

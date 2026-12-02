@@ -15,10 +15,14 @@ extends Node3D
 ## `shown` is the smoothed value the needle is at. Override `_show(shown)` in a script that
 ## extends SpeedDial3D to move other things too (a glowing band, an AnimationPlayer...).
 
-## The needle's target, 0 = stopped, 1 = `max_kmh` (a little over 1 when going faster).
-@export_range(0.0, 1.04) var value := 0.0:
+## How far past the top of the scale the needle can go (on the fast roads it runs past
+## the end): 1.35 = 35% over.
+const OVERRUN := 1.35
+
+## The needle's target, 0 = stopped, 1 = `max_kmh` (over 1 when going faster).
+@export_range(0.0, 1.4) var value := 0.0:
 	set(v):
-		value = clampf(v, 0.0, 1.04)
+		value = clampf(v, 0.0, OVERRUN)
 ## The speed in km/h; setting it sets `value`.
 var kmh: float:
 	get:

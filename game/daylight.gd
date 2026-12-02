@@ -17,6 +17,8 @@ var afternoon_azimuth := -38.0
 
 var time: int = GameSettings.TimeOfDay.AFTERNOON
 var lights := 0.0 ## 0 by day, 1 at night.
+## 0 clear, 1 frosty, 2 icy (GameSettings.Weather): a paler, hazier sky in the cold.
+var weather := 0
 var is_night := false
 
 var _last_mix := -1.0
@@ -103,13 +105,16 @@ func _apply(a: Dictionary) -> void:
 	RenderingServer.global_shader_parameter_set("night_lights", lights)
 	env.ambient_light_color = a.ambient
 	env.ambient_light_energy = a.ambient_energy
-	env.fog_light_color = a.fog
-	env.fog_density = a.fog_density
+	var cold: float = [0.0, 0.35, 0.7][clampi(weather, 0, 2)]
+	var fog_c: Color = a.fog
+	env.fog_light_color = fog_c.lerp(Color(0.86, 0.89, 0.94) * maxf(fog_c.get_luminance() * 1.1, 0.15), cold * 0.6)
+	env.fog_density = float(a.fog_density) * (1.0 + 2.2 * cold)
 	env.glow_intensity = a.glow
 	env.tonemap_exposure = a.exposure
 	if sky != null:
-		sky.set_shader_parameter("zenith", a.zenith)
-		sky.set_shader_parameter("horizon", a.horizon)
+		var grey := func(c: Color) -> Color: return c.lerp(Color(c.get_luminance(), c.get_luminance(), c.get_luminance() * 1.05), cold * 0.55)
+		sky.set_shader_parameter("zenith", grey.call(a.zenith))
+		sky.set_shader_parameter("horizon", grey.call(a.horizon))
 		sky.set_shader_parameter("below", a.below)
 		sky.set_shader_parameter("sun_tint", a.tint)
 		sky.set_shader_parameter("stars", a.stars)

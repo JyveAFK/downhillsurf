@@ -3,6 +3,10 @@ extends Control
 ## The speedometer: a big round dial with no numbers, just ticks from 0 to `max_kmh` and a
 ## needle that swings round smoothly.
 
+## How far past the top of the scale the needle can go (on the fast roads it runs past
+## the end): 1.35 = 35% over.
+const OVERRUN := 1.35
+
 @export var max_kmh := 100.0
 ## Degrees the scale sweeps, centred on straight up (0 at bottom left, max at bottom right).
 @export var sweep_degrees := 260.0
@@ -24,7 +28,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	var target := clampf(kmh, 0.0, max_kmh * 1.04)
+	var target := clampf(kmh, 0.0, max_kmh * OVERRUN)
 	if absf(target - _shown) > 0.02:
 		_shown = lerpf(_shown, target, 1.0 - exp(-delta * needle_response))
 		queue_redraw()
@@ -33,7 +37,7 @@ func _process(delta: float) -> void:
 
 
 func _angle(v: float) -> float:
-	var t := clampf(v / max_kmh, 0.0, 1.04)
+	var t := clampf(v / max_kmh, 0.0, OVERRUN)
 	var half := deg_to_rad(sweep_degrees) * 0.5
 	# 0 = straight up (screen angles: -PI/2 is up).
 	return -PI * 0.5 - half + t * half * 2.0

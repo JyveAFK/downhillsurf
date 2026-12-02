@@ -12,6 +12,8 @@ var field: WorldField
 var land: Land
 var road: Road
 var props: PropSet
+## Snow lies above this height (metres): no grass tufts or flowers there.
+var snow_line := 100000.0
 var foliage_material: ShaderMaterial
 var grass_material: ShaderMaterial
 var toon_material: ShaderMaterial
@@ -176,7 +178,7 @@ func _place_roadside() -> void:
 					var off := hw + 0.5 + pow(_rng.randf(), 1.6) * 14.0
 					var p := course.position(s + _rng.randf() * stride) + course.right(s) * side * off
 					var y := _ground(p.x, p.z)
-					if y < 1.5:
+					if y < 1.5 or y > snow_line + 40.0: # no tufts on the sand or in the snow
 						continue
 					var g := _rng.randf_range(0.35, 0.75)
 					if _rng.randf() < 0.07:

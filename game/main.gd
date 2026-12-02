@@ -9,7 +9,8 @@ extends Node3D
 ## to test stepping off), --wide / --very-close / --tight (start with that camera), --endcam=M (end orbit distance),
 ## --mountain=towering|long|steep, --path=thin|medium|wide,
 ## --time=morning|afternoon|magic|night|sunset, --tour=F,F@deg,... (stills, then quit),
-## --props=res://my_props.tres (ride with that PropSet).
+## --props=res://my_props.tres (ride with that PropSet), --bends=twisty|flowing|long,
+## --weather=clear|frosty|icy, --drift=F (autoplay holds the drift key at F, for testing).
 
 ## Use the choices below rather than the title screen's.
 @export var override_choices := false
@@ -19,13 +20,22 @@ extends Node3D
 ## STEEP: start mountain_scale times higher on the usual length of road.
 ## TOWERING: the usual road, starting a bit higher on the shoulder of a big mountain whose
 ## summit is mountain_scale times the usual start height.
-@export_enum("Towering", "Long", "Steep") var mountain := 0
+## ALPINE: a massive mountain, twice as high as LONG on a road twice as long, snow on top.
+@export_enum("Towering", "Long", "Steep", "Alpine") var mountain := 0
+## Twisty (the classic), Flowing (fewer, wider bends) or Long runs (long fast stretches; the
+## top speed rises with it, see GameSettings.BENDS_TOP_KMH).
+@export_enum("Twisty", "Flowing", "Long runs") var bends := 0
+## Clear (ice only above the snow line), Frosty or Icy (patches of ice anywhere, snow lower).
+@export_enum("Clear", "Frosty", "Icy") var weather := 0
+## Snow line for each weather, metres: the hills are white above it and the road gets icy
+## patches (thickening higher up).
+@export var snow_lines := Vector3(1400.0, 800.0, 420.0)
 @export_enum("Thin path", "Medium road", "Wide road") var path_width := 1
 @export_enum("Morning", "Afternoon", "Magic hour", "Moonlit night", "Sunset ride") var time_of_day := 1
 ## How much higher than the original 430 m start (3 = about 1,300 m).
 @export_range(1.0, 5.0, 0.1) var mountain_scale := 3.0
-## Soft top speed: drag builds up as you near it, so you ease into it. Tucking runs a
-## little past it.
+## Soft top speed on Twisty roads: drag builds up as you near it, so you ease into it.
+## Tucking runs a little past it. Flowing and Long runs scale it up (90 and 120 km/h).
 @export_range(20.0, 200.0, 1.0) var top_speed_kmh := 70.0
 ## Your own models for the scenery, rider and board (leave empty for the placeholders).
 @export var props: PropSet
@@ -76,6 +86,9 @@ var _tour: Array[float] = []
 var _tour_yaw: Array[float] = []
 var _look_drag := Vector2.ZERO
 var _offroad := -1.0
+var _drift_arg := 0.0
+var _snow: CPUParticles3D
+var _snow_amount := 0
 var _camera_arg := -1
 var _endcam_arg := -1.0
 
@@ -86,6 +99,8 @@ func _ready() -> void:
 		mountain = GameSettings.mountain
 		path_width = GameSettings.path_width
 		time_of_day = GameSettings.time_of_day
+		bends = GameSettings.bends
+		weather = GameSettings.weather
 	_demo = GameSettings.demo
 	GameSettings.demo = false
 	for arg in OS.get_cmdline_user_args():
@@ -100,9 +115,19 @@ func _ready() -> void:
 		elif arg.begins_with("--offroad="):
 			_offroad = float(arg.get_slice("=", 1))
 		elif arg.begins_with("--mountain="):
-			var m: int = ["towering", "long", "steep"].find(arg.get_slice("=", 1).to_lower())
+			var m: int = ["towering", "long", "steep", "alpine"].find(arg.get_slice("=", 1).to_lower())
 			if m >= 0:
 				mountain = m
+		elif arg.begins_with("--drift="):
+			_drift_arg = float(arg.get_slice("=", 1)) # autoplay holds the drift key (testing)
+		elif arg.begins_with("--bends="):
+			var m: int = ["twisty", "flowing", "long"].find(arg.get_slice("=", 1).to_lower())
+			if m >= 0:
+				bends = m
+		elif arg.begins_with("--weather="):
+			var m: int = ["clear", "frosty", "icy"].find(arg.get_slice("=", 1).to_lower())
+			if m >= 0:
+				weather = m
 		elif arg.begins_with("--props="):
 			var ps := load(arg.get_slice("=", 1)) as PropSet
 			if ps != null:
@@ -278,10 +303,15 @@ func _build(p_seed: int) -> void:
 		2: # Steep
 			course.length = base_len
 			course.start_elevation = base_h * mountain_scale
+		3: # Alpine
+			course.length = base_len * mountain_scale * 2.0
+			course.start_elevation = base_h * mountain_scale * 2.0
 		_:
 			course.length = base_len
 			course.start_elevation = base_h * lerpf(1.0, mountain_scale, 0.25)
+	course.bends = bends
 	course.generate(run_seed)
+	course.plan_ice(snow_lines[weather], [0.0, 0.42, 0.8][weather])
 	# A tunnel gateway of your own: measured now, so the ground is shaped round its size.
 	var gate := Road.portal_choice(props, path_width, HALF_WIDTHS)
 	if gate[0] != null:
@@ -292,8 +322,9 @@ func _build(p_seed: int) -> void:
 		course.portal_half_wide = maxf(maxf(-box.position.x, box.end.x) * sc, course.half_width + 1.3 + 0.6)
 		print("[Downhill] tunnel gateway %s at %.2fx: %.1f m wide, %.1f m tall" % [gate[0].resource_path.get_file(), sc, course.portal_half_wide * 2.0, course.portal_top])
 	land = Land.new(course)
-	land.ridge_height = 320.0 * lerpf(1.0, mountain_scale, 0.35)
-	land.peak_height = maxf(base_h * mountain_scale, course.start_elevation + 380.0)
+	var big := mountain_scale * (2.0 if mountain == 3 else 1.0)
+	land.ridge_height = 320.0 * lerpf(1.0, big, 0.35)
+	land.peak_height = maxf(base_h * big, course.start_elevation + 380.0)
 	land.place_peak()
 	field = WorldField.new(course, land, 320.0)
 	_log("road %.0f m, %d tunnels, grid %dx%d" % [course.length, course.tunnels.size(), field.nx, field.nz])
@@ -329,7 +360,14 @@ func _build(p_seed: int) -> void:
 	_param(_mats.road, "centre_line", 1.0 if path_width == 2 else 0.0)
 	_param(_mats.road, "edge_lines", 0.0 if path_width == 0 else 1.0)
 	_param(_mats.road, "gravel", 1.0 if path_width == 0 else 0.0)
-	road.road_material = _mats.road
+	# The main road gets the ice (its own copy of the material; the town's roads stay dry).
+	var road_mat: Material = _mats.road.duplicate()
+	_param(road_mat, "ice_tex", course.ice_texture())
+	_param(road_mat, "ice_count", float(course.ice.size()))
+	_param(road_mat, "ice_step", Course.ICE_STEP)
+	_param(road_mat, "ice_strength", 1.0)
+	road.road_material = road_mat
+	_param(_mats.terrain, "snow_line", snow_lines[weather])
 	road.concrete_material = _mats.concrete
 	road.rail_material = _mats.rail
 	road.lamp_material = _mats.lamp
@@ -347,6 +385,7 @@ func _build(p_seed: int) -> void:
 	scenery.toon_material = _mats.toon
 	scenery.rock_material = _mats.rock
 	scenery.detail = GameSettings.detail_factor()
+	scenery.snow_line = snow_lines[weather]
 	_world.add_child(scenery)
 	scenery.build(course, field, land, road, props)
 	_log("scenery placed")
@@ -396,13 +435,19 @@ func _build(p_seed: int) -> void:
 	_log("town and sky done")
 	_rider.setup(course, props)
 	_rider.field = field
-	_rider.top_speed = top_speed_kmh / 3.6
+	# Faster roads: a higher soft top speed, and less drag so you can reach it.
+	var top_kmh: float = top_speed_kmh * GameSettings.BENDS_TOP_KMH[bends] / 70.0
+	_rider.top_speed = top_kmh / 3.6
+	_rider.drag = Rider.DRAG * pow(top_speed_kmh / top_kmh, 2.0)
 	_rider.coast_lead = 60.0
 	_rider.coast = Course.along(town.coast_points(_rider.coast_lead), course.half_width)
 	_rider.end_stop_s = _rider.coast.closest_s(town.stop_point())
 	_camera.field = field
 	_daylight.time = time_of_day
+	_daylight.weather = weather
+	_daylight._last_mix = -1.0
 	_daylight.update(0.0)
+	_set_snowfall([0, 220, 650][weather])
 	_camera.snap()
 	_world.visible = true
 	# Let a couple of frames draw (and the camera settle) under the cover, then lift it.
@@ -412,12 +457,54 @@ func _build(p_seed: int) -> void:
 	_hud.show_cover(false)
 	_built = _build_key()
 	_hud.hide_loading()
-	print("[Downhill] seed %d ready in %.1f s (%s, %s, %s)" % [run_seed, (Time.get_ticks_msec() - t0) / 1000.0,
-		GameSettings.MOUNTAIN_NAMES[mountain], GameSettings.PATH_NAMES[path_width], GameSettings.TIME_NAMES[time_of_day]])
+	var icy := 0
+	for v in course.ice:
+		if v > 0.5:
+			icy += 1
+	print("[Downhill] seed %d ready in %.1f s (%s, %s, %s, %s, %s; ice on %.0f%% of the road)" % [run_seed, (Time.get_ticks_msec() - t0) / 1000.0,
+		GameSettings.MOUNTAIN_NAMES[mountain], GameSettings.PATH_NAMES[path_width], GameSettings.BENDS_NAMES[bends], GameSettings.WEATHER_NAMES[weather], GameSettings.TIME_NAMES[time_of_day], 100.0 * icy / maxf(course.ice.size(), 1.0)])
+
+
+## Snow drifting down round the camera in frosty and icy weather (`amount` flakes; 0 = none).
+func _set_snowfall(amount: int) -> void:
+	if _snow == null:
+		_snow = CPUParticles3D.new()
+		var q := SphereMesh.new() # round flakes (a few faces each)
+		q.radius = 0.06
+		q.height = 0.12
+		q.radial_segments = 6
+		q.rings = 3
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.vertex_color_use_as_albedo = true
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		q.material = m
+		_snow.mesh = q
+		_snow.local_coords = false
+		_snow.lifetime = 5.0
+		_snow.preprocess = 5.0
+		_snow.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		_snow.emission_box_extents = Vector3(18.0, 6.0, 18.0)
+		_snow.direction = Vector3(0.3, -1.0, 0.1)
+		_snow.spread = 25.0
+		_snow.initial_velocity_min = 0.8
+		_snow.initial_velocity_max = 1.6
+		_snow.gravity = Vector3(0, -0.6, 0)
+		_snow.scale_amount_min = 0.6
+		_snow.scale_amount_max = 1.5
+		_snow.color = Color(1, 1, 1, 0.85)
+		_snow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_snow.position = Vector3(0, 6.0, -10.0)
+		_camera.add_child(_snow)
+	_snow_amount = amount
+	_snow.emitting = amount > 0
+	_snow.visible = amount > 0
+	if amount > 0:
+		_snow.amount = amount
 
 
 func _build_key() -> String:
-	return "%d/%d/%d/%d" % [run_seed, mountain, path_width, GameSettings.detail]
+	return "%d/%d/%d/%d/%d/%d" % [run_seed, mountain, path_width, GameSettings.detail, bends, weather]
 
 
 func _progress(label: String, done: int, total: int) -> void:
@@ -466,7 +553,7 @@ func _pause() -> void:
 	if state != State.RIDING:
 		return
 	state = State.MENU
-	_hud.show_menu("Seed %d · %s · %s · %s\nMusic: %s" % [run_seed, GameSettings.MOUNTAIN_NAMES[mountain], GameSettings.PATH_NAMES[path_width], GameSettings.TIME_NAMES[time_of_day], _music.description])
+	_hud.show_menu("Seed %d · %s · %s · %s · %s · %s\nMusic: %s" % [run_seed, GameSettings.MOUNTAIN_NAMES[mountain], GameSettings.PATH_NAMES[path_width], GameSettings.BENDS_NAMES[bends], GameSettings.WEATHER_NAMES[weather], GameSettings.TIME_NAMES[time_of_day], _music.description])
 
 
 func _resume() -> void:
@@ -605,7 +692,9 @@ func _process(delta: float) -> void:
 		var lean := clampf(stick_curve(Input.get_axis("lean_left", "lean_right")) + _hud.touch_lean + _hud.tilt_lean(), -1.0, 1.0)
 		var brake := Input.get_action_strength("brake") + _hud.touch_brake
 		var push := Input.get_action_strength("push") + _hud.touch_push
+		var drift := Input.get_action_strength("drift") + _hud.touch_drift
 		if _autoplay or _demo:
+			drift = _drift_arg
 			lean = 0.0
 			brake = 0.0
 			push = 1.0 if _rider.speed < 3.0 and not _rider.coasting else 0.0
@@ -633,10 +722,12 @@ func _process(delta: float) -> void:
 		_rider.input_lean = clampf(lean, -1.0, 1.0)
 		_rider.input_brake = clampf(brake, 0.0, 1.0)
 		_rider.input_push = clampf(push, 0.0, 1.0)
+		_rider.input_drift = clampf(drift, 0.0, 1.0)
 	else:
 		_rider.input_lean = 0.0
 		_rider.input_brake = 0.0
 		_rider.input_push = 0.0
+		_rider.input_drift = 0.0
 	# Small fixed steps keep the ride the same at any frame rate or --fast speed.
 	var left := delta
 	while left > 0.0:
@@ -653,12 +744,16 @@ func _process(delta: float) -> void:
 	var ride_s := course.length if _rider.coasting else _rider.s
 	var dark := course.tunnel_ramp(ride_s, 10.0)
 	RenderingServer.global_shader_parameter_set("tunnel_dark", dark)
+	if _snow != null and _snow_amount > 0:
+		# No snow falling inside the tunnels.
+		_snow.visible = dark < 0.6
+		_snow.emitting = dark < 0.3
 	if town:
 		town.update(delta, _camera, ride_s, _rider.world_position())
 		_param(_mats.water, "town_offset", town.position)
 		var inland := town.inland_distance(_camera.global_position)
 		_surf_near = 1.0 - smoothstep(40.0, 600.0, inland)
-	_audio.update(delta, _rider.speed if state == State.RIDING else 0.0, dark > 0.5, rough)
+	_audio.update(delta, _rider.speed if state == State.RIDING else 0.0, dark > 0.5, rough, _rider.drift * lerpf(0.5, 1.0, _rider.ice), _rider.ice)
 	_audio.update_surf(delta, _surf_near)
 	_music.speed = clampf(_rider.speed / 18.0, 0.0, 1.0)
 	_music.openness = lerpf(_music.openness, 0.0 if town.hidden else 1.0, 1.0 - exp(-delta * 0.5))

@@ -3,7 +3,7 @@ extends Control
 ## Small line-drawn icons for the parts of the screen that show during a ride, so nothing
 ## there needs translating: the finish card's stats and buttons, and the touch buttons.
 
-enum Kind { CLOCK, SPEED, DISTANCE, DROP, STEP_OFF, SEED, REPLAY, DICE, HOME, UP, DOWN, PAUSE, CAMERA }
+enum Kind { CLOCK, SPEED, DISTANCE, DROP, STEP_OFF, SEED, REPLAY, DICE, HOME, UP, DOWN, PAUSE, CAMERA, DRIFT }
 
 @export var kind: Kind = Kind.CLOCK
 @export var color := Color(1, 1, 1, 0.92)
@@ -78,6 +78,12 @@ static func draw_icon(ci: CanvasItem, k: int, box: Rect2, col: Color, w: float) 
 		Kind.PAUSE:
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.55, -r * 0.6), Vector2(r * 0.35, r * 1.2)), col, true)
 			ci.draw_rect(Rect2(c + Vector2(r * 0.2, -r * 0.6), Vector2(r * 0.35, r * 1.2)), col, true)
+		Kind.DRIFT:
+			# Two curving skid marks sweeping round a bend.
+			for k2 in 2:
+				var off := (float(k2) - 0.5) * r * 0.5
+				ci.draw_arc(c + Vector2(r * 1.1 + off, r * 0.9), r * 1.55 + off, PI * 1.08, PI * 1.42, 16, col, w * 1.15, true)
+			ci.draw_circle(c + Vector2(r * 0.55, -r * 0.55), w * 1.3, col)
 		Kind.CAMERA:
 			ci.draw_rect(Rect2(c + Vector2(-r, -r * 0.5), Vector2(r * 1.4, r * 1.1)), col, false, w)
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(r * 0.45, 0.05 * r), c + Vector2(r, -r * 0.4), c + Vector2(r, r * 0.5)]), col)

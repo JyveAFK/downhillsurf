@@ -5,13 +5,19 @@ extends Node
 
 signal changed
 
-enum Mountain { TOWERING, LONG, STEEP }
+enum Mountain { TOWERING, LONG, STEEP, ALPINE }
+enum Bends { TWISTY, FLOWING, LONG_RUNS }
+enum Weather { CLEAR, FROSTY, ICY }
 enum PathWidth { THIN, MEDIUM, WIDE }
 enum TimeOfDay { MORNING, AFTERNOON, MAGIC_HOUR, NIGHT, SUNSET_RIDE }
 enum Detail { LOW, MEDIUM, HIGH, PHONE }
 enum Touch { AUTO, ON, OFF }
 
-const MOUNTAIN_NAMES := ["Towering", "Long", "Steep"]
+const MOUNTAIN_NAMES := ["Towering", "Long", "Steep", "Alpine"]
+const BENDS_NAMES := ["Twisty", "Flowing", "Long runs"]
+## Soft top speed for each kind of road, in km/h (times Main.top_speed_kmh / 70).
+const BENDS_TOP_KMH := [70.0, 90.0, 120.0]
+const WEATHER_NAMES := ["Clear", "Frosty", "Icy"]
 const PATH_NAMES := ["Thin path", "Medium road", "Wide road"]
 const TIME_NAMES := ["Morning", "Afternoon", "Magic hour", "Moonlit night", "Sunset ride"]
 const CAMERA_NAMES := ["Close", "Wide in hairpins", "Very close", "Tight"]
@@ -20,7 +26,7 @@ const TOUCH_NAMES := ["Auto (touch screens)", "Always on", "Off"]
 ## Actions the player can rebind, with their names on the options screen.
 const ACTIONS := {
 	"lean_left": "Lean left", "lean_right": "Lean right", "brake": "Brake",
-	"push": "Push off / tuck", "camera": "Change camera", "pause": "Menu",
+	"push": "Push off / tuck", "drift": "Drift (hold)", "camera": "Change camera", "pause": "Menu",
 }
 const BUSES := ["Music", "Wind", "Surf"]
 const PATH := "user://settings.cfg"
@@ -58,6 +64,10 @@ var title_visits := 0
 var mountain: int = Mountain.TOWERING
 var path_width: int = PathWidth.MEDIUM
 var time_of_day: int = TimeOfDay.AFTERNOON
+## Twisty (the classic), Flowing (fewer, wider bends) or Long runs (long fast stretches).
+var bends: int = Bends.TWISTY
+## Clear: ice only high up, above the snow line. Frosty: icy patches anywhere. Icy: lots.
+var weather: int = Weather.CLEAR
 
 ## Demo mode: the next ride rides itself until the player touches a control. Set by the
 ## title screen after a minute with no input; not saved.
@@ -74,6 +84,7 @@ var _default_events := {}
 func _ready() -> void:
 	_add_action("camera", [KEY_C], [JOY_BUTTON_Y])
 	_add_action("pause", [KEY_ESCAPE], [JOY_BUTTON_START])
+	_add_action("drift", [KEY_CTRL], [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER])
 	for a in ACTIONS:
 		_default_events[a] = InputMap.action_get_events(a).duplicate()
 	_make_buses()
@@ -148,6 +159,8 @@ func save_settings() -> void:
 	cf.set_value("ride", "mountain", mountain)
 	cf.set_value("ride", "path_width", path_width)
 	cf.set_value("ride", "time_of_day", time_of_day)
+	cf.set_value("ride", "bends", bends)
+	cf.set_value("ride", "weather", weather)
 	for a in ACTIONS:
 		cf.set_value("controls", a, InputMap.action_get_events(a))
 	cf.save(PATH)
@@ -171,6 +184,9 @@ func load_settings() -> void:
 	mountain = int(cf.get_value("ride", "mountain", mountain))
 	path_width = int(cf.get_value("ride", "path_width", path_width))
 	time_of_day = int(cf.get_value("ride", "time_of_day", time_of_day))
+	mountain = clampi(mountain, 0, MOUNTAIN_NAMES.size() - 1)
+	bends = clampi(int(cf.get_value("ride", "bends", bends)), 0, BENDS_NAMES.size() - 1)
+	weather = clampi(int(cf.get_value("ride", "weather", weather)), 0, WEATHER_NAMES.size() - 1)
 	music_instrument = clampi(int(cf.get_value("audio", "instrument", music_instrument)), -1, INSTRUMENT_NAMES.size() - 1)
 	if int(cf.get_value("meta", "version", 1)) < 2:
 		# Saved before these defaults changed: take them now (once), as a new player would.

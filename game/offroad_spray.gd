@@ -53,6 +53,23 @@ func _init() -> void:
 	color_initial_ramp = tint
 
 
+## Turn this into the white spray of ice and snow thrown up by a sliding board (drifting).
+func make_icy() -> void:
+	amount = 40
+	lifetime = 0.7
+	direction = Vector3(0, 0.6, 1)
+	spread = 50.0
+	gravity = Vector3(0, -4.0, 0)
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.97, 0.99, 1.0, 0.95))
+	ramp.set_color(1, Color(0.85, 0.92, 1.0, 0.0))
+	color_ramp = ramp
+	var tint := Gradient.new()
+	tint.set_color(0, Color(1, 1, 1))
+	tint.set_color(1, Color(0.9, 0.95, 1.0))
+	color_initial_ramp = tint
+
+
 ## 0 = off; up to 1 = a full spray (scaled by how fast and how far out on the grass).
 func set_strength(v: float) -> void:
 	var on := v > 0.05

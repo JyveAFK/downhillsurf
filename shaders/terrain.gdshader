@@ -13,6 +13,9 @@ uniform vec3 sand_color : source_color = vec3(0.9, 0.84, 0.66);
 uniform vec3 dirt_color : source_color = vec3(0.62, 0.58, 0.45);
 uniform vec3 flower_color : source_color = vec3(0.98, 0.86, 0.35);
 uniform sampler2D patch_noise : filter_linear_mipmap, repeat_enable;
+// Snow above this height (metres), thinning out on steep rock; very high = none.
+uniform float snow_line = 100000.0;
+uniform vec3 snow_color : source_color = vec3(0.93, 0.95, 0.99);
 
 varying vec3 world_pos;
 varying vec3 world_normal;
@@ -35,6 +38,9 @@ void fragment() {
 	c = mix(c, rock_color * (0.85 + 0.3 * mid), clamp(rock, 0.0, 1.0));
 	c = mix(c, dirt_color * (0.9 + 0.15 * fine), COLOR.a * 0.85);
 	c = mix(c, sand_color, COLOR.b);
+	float snow = smoothstep(snow_line - 40.0, snow_line + 80.0, world_pos.y + (big - 0.5) * 140.0 + (fine - 0.5) * 20.0);
+	snow *= 1.0 - 0.75 * smoothstep(0.7, 0.45, world_normal.y);
+	c = mix(c, snow_color * (0.92 + 0.1 * mid), snow);
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
