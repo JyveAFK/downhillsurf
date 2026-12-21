@@ -162,6 +162,7 @@ func _ready() -> void:
 		elif arg.begins_with("--shots="):
 			_shots_dir = arg.get_slice("=", 1)
 			_shot_marks = [0.002, 0.08, 0.2, 0.3, 0.45, 0.6, 0.72, 0.85, 0.93, 0.995]
+	props = PropModels.apply(props) # your own models from the Models dock
 	_make_materials()
 	_daylight = Daylight.new()
 	_daylight.sun = $Sun
