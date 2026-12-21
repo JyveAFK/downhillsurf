@@ -50,6 +50,8 @@ and how to add your own models is in [README.md](README.md).
 
 - `shaders/`: named by what they draw. `toon_light.gdshaderinc` is the shared lighting.
 - `addons/noise_terrain/`: NoisyTerrain's height recipe only, copied unchanged.
+- `addons/model_override/`: swaps placeholders for your own models by id (the Models dock), copied
+  unchanged from JyveAFK/ModelOverride, so fix things there. Nothing in the game has an id yet.
 - `tools/`: `map.gd` draws a seed from above; `music_clip.gd` (with its scene) plays a seed's music.
 
 ## Using parts in another project
