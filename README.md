@@ -340,10 +340,32 @@ placeholder. `game/prop_set.gd` documents every slot; in short:
 
 The [ModelOverride](https://github.com/JyveAFK/ModelOverride) addon is installed and switched
 on (Project Settings, Plugins). It swaps placeholders by id for models kept in `user_models/`,
-which git ignores, so your models never go to GitHub. It sits beside `PropSet` and changes
-nothing yet: no part of the game has an id, so the Models dock starts empty. To give something
-an id, put a ModelSlot node in its scene, or register it in the dock and ask for it with
-`ModelOverride.instantiate()`; the addon's own README explains both.
+which git ignores, so your models never go to GitHub. Every model and material slot of
+`PropSet` has an id, listed in the Models dock. A model of yours is used first, then the
+PropSet's entry, then the built-in placeholder. Drop a file in under its id
+(`user_models/scenes/ride/board.glb`), or pick any file for the id in the dock, which can also
+scale, move and turn it.
+
+| Ids | Notes |
+| --- | --- |
+| `ride/rider`, `ride/board`, `ride/speed_dial` | a plain `.glb` is fine: a `Deck`, `Wheel...` or `Needle` node inside still moves, and the rider's animations still play |
+| `road/end_structure`, `road/street_light`, `road/rail_section`, `road/rail_post`, `road/tunnel_portal_small` / `_medium` / `_large` | the rails are used as meshes |
+| `ending/landmark`, `ending/boat`, `ending/island`, `ending/island_top` | a plain boat bobs by itself |
+| `nature/conifer_1` to `_4`, and the same for `broadleaf`, `bush`, `grass`, `flower`, `rock` | planted in thousands, so each model is flattened into one mesh (no animation or particles) |
+| `buildings/cottage_1` to `_4`, `buildings/town_house_1` to `_4`, `extras/special_1` to `_4` | fill in as many as you like; one is picked at random for each spot |
+| `materials/road`, `concrete`, `tube`, `rail`, `terrain`, `water` | only the dock's Material field is used; the list still says "placeholder" |
+
+Once one model of a numbered set is yours, only yours are used for that set. Sizes and which
+way to face are as for the PropSet slots above, not the addon's own README (buildings face +Z).
+A scene whose root has the game's own script (`RiderModel`, `Board`, `EndingBoat`,
+`SpeedDial3D`) is used exactly as it is, without the dock's extras. The numbers and settings on a
+PropSet (densities, `cottage_plinths`, `rail_post_spacing`, `special_count`) stay on the PropSet.
+`game/prop_models.gd` does the matching; `model_placeholders.cfg` is the list the dock shows,
+and the paths in it only say what makes each placeholder.
+
+**Exporting with your models:** add `user_models/*.cfg` to the export preset's *Filters to
+export non-resource files* (Resources tab), or the choices made in the dock are left out of the
+build. Models found by file name alone don't need it.
 
 `addons/model_override/` is an unchanged copy, so fix things in that repo. To update it, from
 this project's folder (this replaces anything changed in the addon's folder):

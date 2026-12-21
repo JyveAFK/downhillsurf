@@ -41,7 +41,7 @@ func _ready() -> void:
 	var main_scene := load("res://game/main.tscn") as PackedScene
 	var env: Environment = _main_property(main_scene, "WorldEnvironment", "environment")
 	env = env.duplicate(true) if env != null else Environment.new()
-	var props: PropSet = _main_property(main_scene, "Main", "props")
+	var props := PropModels.apply(_main_property(main_scene, "Main", "props") as PropSet)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)

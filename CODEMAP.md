@@ -29,6 +29,7 @@ and how to add your own models is in [README.md](README.md).
 | `sea_coast.gd` | Shore distances for the sea shader | Land |
 | `daylight.gd` | Sun, sky, fog and sea for each time of day | Main, the title |
 | `placeholders.gd`, `prop_set.gd` | Built-in models; slots for your own | The builders above |
+| `prop_models.gd`, `prop_model_holder.gd` | Fill the PropSet with your own models from the Models dock, by id (ids listed in `model_placeholders.cfg`) | Main, the title |
 | `parallel.gd` | Runs building jobs on threads | WorldField, Terrain, SeaCoast |
 
 ## The ride, sound and screens (`game/`)
@@ -51,7 +52,7 @@ and how to add your own models is in [README.md](README.md).
 - `shaders/`: named by what they draw. `toon_light.gdshaderinc` is the shared lighting.
 - `addons/noise_terrain/`: NoisyTerrain's height recipe only, copied unchanged.
 - `addons/model_override/`: swaps placeholders for your own models by id (the Models dock), copied
-  unchanged from JyveAFK/ModelOverride, so fix things there. Nothing in the game has an id yet.
+  unchanged from JyveAFK/ModelOverride, so fix things there.
 - `tools/`: `map.gd` draws a seed from above; `music_clip.gd` (with its scene) plays a seed's music.
 
 ## Using parts in another project
@@ -74,5 +75,6 @@ toon shaders here, and has since changed its copies. To reuse parts:
 - **Colours and time of day:** `daylight.gd`; materials in `_make_materials()` in `main.gd`.
 - **The ending:** `town.gd` (the place), `rider.gd` (stopping), `chase_camera.gd` (the orbit),
   `hud.gd` (the card).
+- **A new model slot:** `prop_set.gd`, then its id in `prop_models.gd` and `model_placeholders.cfg`.
 - **A new option:** `game_settings.gd`, then `options_menu.gd`; for a title choice, `title.gd` and
   `main.gd`.
