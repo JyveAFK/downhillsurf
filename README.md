@@ -1,10 +1,10 @@
 # Downhill Surf (prototype)
 
 A slow, dreamy longboard ride down twisting mountain roads to a seaside town, in a bright
-anime style. Built in Godot 4.5 with GDScript and shaders only; there are no imported
+anime style. Built in Godot 4.8 with GDScript and shaders only; there are no imported
 assets (every model, the clouds, the wind, the surf and the music are made at start-up).
 
-Open the project in Godot 4.5 and press Play. The boot splash (`LuvDGodot.png`) shows while
+Open the project in Godot 4.8 and press Play. The boot splash (`LuvDGodot.png`) shows while
 the title screen (`game/title.tscn`) loads; there you pick the seed, the mountain, the path
 and the time of day, and Ride. Behind the menu the rider rolls very slowly along a looping
 ridge road at the top of a mountain while the camera circles round them
@@ -335,6 +335,23 @@ placeholder. `game/prop_set.gd` documents every slot; in short:
 - **Screen**: `speed_dial`, the speedometer (see *The speed dial* below).
 - **Rider and board**: scenes of your own, or edit `game/rider_model.tscn` and
   `game/board.tscn` directly.
+
+### ModelOverride (the Models dock)
+
+The [ModelOverride](https://github.com/JyveAFK/ModelOverride) addon is installed and switched
+on (Project Settings, Plugins). It swaps placeholders by id for models kept in `user_models/`,
+which git ignores, so your models never go to GitHub. It sits beside `PropSet` and changes
+nothing yet: no part of the game has an id, so the Models dock starts empty. To give something
+an id, put a ModelSlot node in its scene, or register it in the dock and ask for it with
+`ModelOverride.instantiate()`; the addon's own README explains both.
+
+`addons/model_override/` is an unchanged copy, so fix things in that repo. To update it, from
+this project's folder (this replaces anything changed in the addon's folder):
+
+```sh
+git fetch https://github.com/JyveAFK/ModelOverride main
+git restore --source=FETCH_HEAD --staged --worktree addons/model_override
+```
 
 ### The rider
 
