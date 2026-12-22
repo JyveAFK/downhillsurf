@@ -30,7 +30,7 @@ and how to add your own models is in [README.md](README.md).
 | `daylight.gd` | Sun, sky, fog and sea for each time of day | Main, the title |
 | `placeholders.gd`, `prop_set.gd` | Built-in models; slots for your own | The builders above |
 | `prop_models.gd`, `prop_model_holder.gd` | Fill the PropSet with your own models from the Models dock, by id (ids listed in `model_placeholders.cfg`) | Main, the title |
-| `parallel.gd` | Runs building jobs on threads | WorldField, Terrain, SeaCoast |
+| `parallel.gd` | Runs building jobs on threads, and copies an object for one job to use alone (`Land.thread_copy()`) | WorldField, Terrain, SeaCoast, Land |
 
 ## The ride, sound and screens (`game/`)
 

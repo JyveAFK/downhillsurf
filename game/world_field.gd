@@ -94,6 +94,8 @@ func build(tree: SceneTree, progress: Callable) -> void:
 
 
 func _build_band(band: int) -> void:
+	var my_land := land.thread_copy()
+	var my_course := my_land.course
 	var r0 := band * _band_rows
 	var r1 := mini(r0 + _band_rows, nz)
 	var rows := r1 - r0
@@ -136,21 +138,21 @@ func _build_band(band: int) -> void:
 					rs[k] = _sample_s[i]
 					rl[k] = dx * rx + dz * rz
 	# 2. Heights, carved.
-	var hw := course.half_width
+	var hw := my_course.half_width
 	var portal_top := Road.PORTAL_TOP * Road.scale_for(hw)
 	# Half the width of the portal block (see Road), less a little.
 	var portal_wide := hw + maxf(7.0 * Road.scale_for(hw), 6.5) - 0.5
-	if course.portal_top > 0.0:
+	if my_course.portal_top > 0.0:
 		# A gateway of the player's own: its block is the size of the model.
-		portal_top = course.portal_top
-		portal_wide = course.portal_half_wide - 1.8
+		portal_top = my_course.portal_top
+		portal_wide = my_course.portal_half_wide - 1.8
 	for jz in rows:
 		var z := origin.y + float(r0 + jz) * RES
-		var land_row := land.row(z)
+		var land_row := my_land.row(z)
 		for jx in nx:
 			var k := jz * nx + jx
 			var x := origin.x + float(jx) * RES
-			var nh := land.height_in_row(x, land_row)
+			var nh := my_land.height_in_row(x, land_row)
 			nat[k] = nh
 			if best[k] >= ROAD_REACH * ROAD_REACH - 0.01:
 				h[k] = nh
@@ -161,9 +163,9 @@ func _build_band(band: int) -> void:
 				d = absf(rl[k])
 			rd[k] = d
 			var s := rs[k]
-			var hr := course.position(s).y
-			var tun := course.tunnel_ramp(s, 45.0)
-			var inside := course.portal_depth(s)
+			var hr := my_course.position(s).y
+			var tun := my_course.tunnel_ramp(s, 45.0)
+			var inside := my_course.portal_depth(s)
 			if tun > 0.0:
 				var hill := hr + 22.0 - maxf(0.0, d - 18.0) * 0.55
 				# Just behind each portal keep the hill below the top of the portal block, so

@@ -27,3 +27,16 @@ static func run(tree: SceneTree, count: int, job: Callable, label: String, progr
 				await tree.process_frame
 				t0 = Time.get_ticks_msec()
 	progress.call(label, count, count)
+
+
+## Copies every script variable of `from` into `to`, for one thread to use alone. Godot counts
+## the users of an object, a noise or an array on every script call, and threads sharing them
+## queue up to change those counts. Noises and arrays are duplicated; other objects stay shared.
+static func copy_variables(from: Object, to: Object) -> void:
+	for property: Dictionary in from.get_property_list():
+		if not (property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE):
+			continue
+		var value: Variant = from.get(property.name)
+		if value is FastNoiseLite or typeof(value) >= TYPE_ARRAY:
+			value = value.duplicate()
+		to.set(property.name, value)

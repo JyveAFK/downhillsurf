@@ -37,7 +37,9 @@ var _end_h := 0.0
 var _end_x := 0.0
 
 
-func _init(p_course: Course) -> void:
+func _init(p_course: Course = null) -> void:
+	if p_course == null:
+		return # An empty one for thread_copy() to fill in.
 	course = p_course
 	settings = NoiseTerrainSettings.new()
 	settings.seed = course.run_seed
@@ -66,6 +68,17 @@ func _init(p_course: Course) -> void:
 	_start_h = course.height_at_z(_start_z)
 	_end_h = course.height_at_z(_end_z)
 	_end_x = course.x_at_z(_end_z)
+
+
+## A copy for one job on a worker thread, with its own Course and noises, so the threads don't
+## slow each other down (see Parallel.copy_variables). Cheap next to the job itself.
+func thread_copy() -> Land:
+	var copy := Land.new()
+	Parallel.copy_variables(self, copy)
+	copy.settings = settings.thread_copy()
+	copy.course = Course.new()
+	Parallel.copy_variables(course, copy.course)
+	return copy
 
 
 ## Place the mountain (call after setting peak_height).

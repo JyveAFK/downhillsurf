@@ -85,9 +85,20 @@ func _near_chunk(cx: int, cz: int, stride: int) -> Array:
 	var g := floori(float(per) / float(stride))
 	var jx0 := cx * per
 	var jz0 := cz * per
-	var f := _field
+	# Everything shared is read through this job's own copies and local variables: the threads
+	# slow each other down a lot when they all reach into _field for every point.
+	var land := _land.thread_copy()
+	var course := land.course
+	var field_h := _field.height
+	var field_natural := _field.natural
+	var road_d := _field.road_d
+	var road_s := _field.road_s
+	var nx := _field.nx
+	var nz := _field.nz
+	var ox := _field.origin.x
+	var oz := _field.origin.y
 	var res := WorldField.RES * float(stride)
-	var hw := _course.half_width
+	var hw := course.half_width
 	var heights := PackedFloat32Array()
 	var colors := PackedColorArray()
 	var holes := PackedByteArray()
@@ -100,34 +111,35 @@ func _near_chunk(cx: int, cz: int, stride: int) -> Array:
 		for i in g + 1:
 			var jx := jx0 + i * stride
 			var jz := jz0 + j * stride
-			var k := f.index(jx, jz)
+			var k := jz * nx + jx
 			var v := j * (g + 1) + i
-			heights[v] = f.height[k]
-			var x := f.origin.x + float(jx) * WorldField.RES
-			var z := f.origin.y + float(jz) * WorldField.RES
+			heights[v] = field_h[k]
+			var x := ox + float(jx) * WorldField.RES
+			var z := oz + float(jz) * WorldField.RES
 			# Normal from the 4 m grid (clamped at its edges).
-			var l := f.height[f.index(maxi(jx - stride, 0), jz)]
-			var r := f.height[f.index(mini(jx + stride, f.nx - 1), jz)]
-			var u := f.height[f.index(jx, maxi(jz - stride, 0))]
-			var d := f.height[f.index(jx, mini(jz + stride, f.nz - 1))]
+			var l := field_h[jz * nx + maxi(jx - stride, 0)]
+			var r := field_h[jz * nx + mini(jx + stride, nx - 1)]
+			var u := field_h[maxi(jz - stride, 0) * nx + jx]
+			var d := field_h[mini(jz + stride, nz - 1) * nx + jx]
 			normals[v] = Vector3(l - r, 2.0 * res, u - d).normalized()
-			var rd := f.road_d[k]
-			var cut := clampf((f.height[k] - f.natural[k]) * -0.08, 0.0, 1.0) # dug into the hill
+			var rd := road_d[k]
+			var cut := clampf((field_h[k] - field_natural[k]) * -0.08, 0.0, 1.0) # dug into the hill
 			var dirt := 1.0 - smoothstep(hw + 0.6, hw + WorldField.SHOULDER + 1.2, rd)
-			var sand := 1.0 - smoothstep(1.5, 5.0, f.height[k])
-			colors[v] = Color(cut, _land.forest(x, z) * (1.0 - dirt), sand, dirt)
+			var sand := 1.0 - smoothstep(1.5, 5.0, field_h[k])
+			colors[v] = Color(cut, land.forest(x, z) * (1.0 - dirt), sand, dirt)
 			if rd < hw + 1.6:
 				# Open the ground round each portal face, where it would otherwise slope across
 				# the opening (hidden by the wing walls and the portal block). Behind the face
 				# the hill stays well above the tube, so it needs no opening.
-				var pd := _course.portal_depth(f.road_s[k])
+				var pd := course.portal_depth(road_s[k])
 				if pd > -2.0 and pd < 2.5:
 					holes[v] = 1
-	var origin := Vector3(f.origin.x + float(jx0) * WorldField.RES, 0.0, f.origin.y + float(jz0) * WorldField.RES)
+	var origin := Vector3(ox + float(jx0) * WorldField.RES, 0.0, oz + float(jz0) * WorldField.RES)
 	return _mesh_arrays(origin, g, res, heights, normals, colors, holes, 10.0)
 
 
 func _far_chunk(ox: float, oz: float) -> Array:
+	var land := _land.thread_copy()
 	var g := int(FAR_CHUNK / FAR_RES)
 	var heights := PackedFloat32Array()
 	var colors := PackedColorArray()
@@ -138,9 +150,9 @@ func _far_chunk(ox: float, oz: float) -> Array:
 	ext_h.resize(ext * ext)
 	for j in ext:
 		var z := oz + float(j - 1) * FAR_RES
-		var row := _land.row(z)
+		var row := land.row(z)
 		for i in ext:
-			ext_h[j * ext + i] = _land.height_in_row(ox + float(i - 1) * FAR_RES, row)
+			ext_h[j * ext + i] = land.height_in_row(ox + float(i - 1) * FAR_RES, row)
 	heights.resize((g + 1) * (g + 1))
 	colors.resize(heights.size())
 	normals.resize(heights.size())
@@ -155,7 +167,7 @@ func _far_chunk(ox: float, oz: float) -> Array:
 			normals[v] = Vector3(ext_h[e - 1] - ext_h[e + 1], 2.0 * FAR_RES, ext_h[e - ext] - ext_h[e + ext]).normalized()
 			var x := ox + float(i) * FAR_RES
 			var z := oz + float(j) * FAR_RES
-			colors[v] = Color(0.0, _land.forest(x, z), 1.0 - smoothstep(1.5, 5.0, ext_h[e]), 0.0)
+			colors[v] = Color(0.0, land.forest(x, z), 1.0 - smoothstep(1.5, 5.0, ext_h[e]), 0.0)
 	# Leave out quads that the near grid covers.
 	for j in g:
 		for i in g:
