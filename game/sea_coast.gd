@@ -48,10 +48,11 @@ func build(land: Land, tree: SceneTree, progress: Callable) -> void:
 
 func _row(j: int) -> void:
 	var z := rect.position.y + rect.size.y * float(j) / float(_nz - 1)
-	var r := _land.row(z)
+	var land := _land.thread_copy()
+	var r := land.row(z)
 	var line := PackedFloat32Array()
 	line.resize(_nx)
 	for i in _nx:
 		var x := rect.position.x + rect.size.x * float(i) / float(_nx - 1)
-		line[i] = _land.height_in_row(x, r)
+		line[i] = land.height_in_row(x, r)
 	_rows[j] = line # each job writes only its own slot
