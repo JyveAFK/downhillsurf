@@ -76,6 +76,17 @@ func _ready() -> void:
 	left.add_child(Ui.row("Detail", Ui.options(GameSettings.DETAIL_NAMES, GameSettings.detail, func(i: int) -> void:
 		GameSettings.detail = i
 		_changed())))
+	left.add_child(Ui.row("Forest", Ui.options(GameSettings.FOREST_NAMES, GameSettings.forest, func(i: int) -> void:
+		GameSettings.forest = i
+		_changed())))
+	var imposters := CheckBox.new()
+	imposters.text = "Distant trees as imposters"
+	imposters.button_pressed = GameSettings.tree_imposters
+	imposters.tooltip_text = "Trees further off are flat pictures of the models, which are much lighter to draw. F4 switches it while riding."
+	imposters.toggled.connect(func(on: bool) -> void:
+		GameSettings.tree_imposters = on
+		_changed())
+	left.add_child(imposters)
 	var blur := CheckBox.new()
 	blur.text = "Speed blur"
 	blur.button_pressed = GameSettings.speed_blur
@@ -91,7 +102,7 @@ func _ready() -> void:
 			GameSettings.fullscreen = on
 			_changed())
 		left.add_child(fs)
-	left.add_child(Ui.text("Detail changes the amount of trees and grass on the next ride.\nPhone: fewer trees, no blur effects, shorter shadows.", 15))
+	left.add_child(Ui.text("Detail and Forest change the amount of trees on the next ride.\nPhone: fewer trees, no blur effects, shorter shadows.", 15))
 
 	right.add_child(Ui.text("Controls", 26))
 	right.add_child(Ui.text("Click one, then press the new key or pad button.", 15))

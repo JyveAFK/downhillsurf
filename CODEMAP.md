@@ -24,6 +24,7 @@ and how to add your own models is in [README.md](README.md).
 | `terrain.gd` | Ground meshes | WorldField, Land |
 | `road.gd` | Road surface, tunnels, rails, finish arch | Course, WorldField |
 | `scenery.gd` | Trees, grass, rocks, cottages | Course, WorldField, Land, Road |
+| `tree_field.gd` | Draws the hill trees Scenery placed: full models, or baked imposters further off | Scenery, `addons/noise_terrain/impostor/`, `shaders/tree_imposter*` |
 | `town.gd` | The town, the end square, and the trick that keeps it far away | Course, WorldField, `ending_boat.gd` |
 | `street_lights.gd`, `bay_island.gd`, `ending_boat.gd`, `birds.gd`, `clouds.gd` | One thing each, as named | Made by Main; the boat by Town |
 | `sea_coast.gd` | Shore distances for the sea shader | Land |
@@ -50,7 +51,7 @@ and how to add your own models is in [README.md](README.md).
 ## The rest
 
 - `shaders/`: named by what they draw. `toon_light.gdshaderinc` is the shared lighting.
-- `addons/noise_terrain/`: NoisyTerrain's height recipe only, copied unchanged.
+- `addons/noise_terrain/`: NoisyTerrain's height recipe, and its tree imposter baker (`impostor/`), copied unchanged.
 - `addons/model_override/`: swaps placeholders for your own models by id (the Models dock), copied
   unchanged from JyveAFK/ModelOverride, so fix things there.
 - `tools/`: `map.gd` draws a seed from above; `music_clip.gd` (with its scene) plays a seed's music.
@@ -76,5 +77,6 @@ toon shaders here, and has since changed its copies. To reuse parts:
 - **The ending:** `town.gd` (the place), `rider.gd` (stopping), `chase_camera.gd` (the orbit),
   `hud.gd` (the card).
 - **A new model slot:** `prop_set.gd`, then its id in `prop_models.gd` and `model_placeholders.cfg`.
+- **Distant trees:** `tree_field.gd` (`SWAP` is where imposters take over) and `shaders/tree_imposter.gdshaderinc`.
 - **A new option:** `game_settings.gd`, then `options_menu.gd`; for a title choice, `title.gd` and
   `main.gd`.

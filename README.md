@@ -41,10 +41,10 @@ time of day (Morning, Afternoon, Sunset ride, Magic hour, Night, round again;
 | Camera: tight / close / wide in hairpins / very close | C, pad Y | camera button, top middle |
 | Menu | Esc, pad Start | pause button, top middle |
 | Restart / new seed | R / N | |
-| Mute / speed blur / info | M / B / F3 | |
+| Mute / speed blur / info / tree imposters | M / B / F3 / F4 | |
 | Menu (resume, restart, new seed, options, title) | Esc, pad Start | II |
 
-Every control except R, N, M, B and F3 can be changed in Options.
+Every control except R, N, M, B, F3 and F4 can be changed in Options.
 
 The touch controls are drawn only when they are wanted: Options, Touch controls is *Auto*
 (shown on a touch screen, including a phone's web browser), *Always on* or *Off*, so the
@@ -281,6 +281,21 @@ hidden, and how often it has moved.
 | `game/audio.gd`, `game/music.gd` | Wind rush that rises with speed, surf near the sea, and the seeded music. |
 | `shaders/` | Toon lighting shared by everything (`toon_light.gdshaderinc`), ground, road, water, foliage, sky, speed blur. |
 
+### Tree imposters
+
+Options, *Distant trees as imposters* (or F4 while riding; off to start with) draws the hill trees
+beyond 150 m as flat cards of four triangles instead of full models (`game/tree_field.gd`). Each card
+shows the tree from the nearest of 64 baked views, with its normals, so the anime light, dusk and
+moonlight fall on it as on the model. F3 shows the triangles drawn, to compare. *Forest* in Options
+doubles the number of trees from the next ride.
+
+- The cards are baked from the tree models as the ride loads, which takes a few seconds the first
+  time. Your own tree models work too, and keep their own materials' look (with standard light).
+- Trees nearer than 150 m are always models, as are bushes and the trees in the town and on the
+  island. Imposters cast no shadows: the sun's shadows end before they start.
+- The baker (`addons/noise_terrain/impostor/`) is copied unchanged from NoisyTerrain. The shader that
+  draws the cards is the game's own, `shaders/tree_imposter.gdshaderinc`.
+
 ### About NoiseTerrain
 
 `addons/noise_terrain/noise_terrain_settings.gd` is copied unchanged from
@@ -487,7 +502,7 @@ mobile browser starts on it the first time. For more, lower `grass_density` and
 ## Testing
 
 Command-line options (after `--`): `--mountain=alpine`, `--bends=twisty|flowing|long`,
-`--weather=clear|frosty|icy`, `--drift=F` (autoplay holds the drift key), `--seed=N`, `--props=res://my_props.tres` (ride with that
+`--weather=clear|frosty|icy`, `--imposters=yes|no`, `--forest=normal|thick`, `--drift=F` (autoplay holds the drift key), `--seed=N`, `--props=res://my_props.tres` (ride with that
 PropSet), `--autoplay` (ride hands-off with no menu),
 `--fast=K` (K times speed), `--quit-on-finish`, `--tour=0.1,0.5,0.9` with `--shots=DIR`
 (save stills at those points of the run and quit), `--wide` / `--very-close` (start with
