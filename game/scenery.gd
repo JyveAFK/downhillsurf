@@ -20,6 +20,10 @@ var toon_material: ShaderMaterial
 var rock_material: ShaderMaterial
 ## Multiplies the tree and grass amounts (the Detail option).
 var detail := 1.0
+## Multiplies the trees only (the Forest option).
+var forest := 1.0
+## Draws the trees (conifers and broadleaf), as models or imposters. Main tells it to.
+var tree_field: TreeField
 
 var _rng := RandomNumberGenerator.new()
 var _buckets := {} # [kind, variant, tile] -> Array of [Transform3D, tint]
@@ -99,7 +103,7 @@ func _ground(x: float, z: float) -> float:
 
 
 func _place_trees() -> void:
-	var spacing := 9.0 / sqrt(maxf(props.tree_density * detail, 0.05))
+	var spacing := 9.0 / sqrt(maxf(props.tree_density * detail * forest, 0.05))
 	var size := field.size()
 	var hw := course.half_width
 	var nx := int(size.x / spacing)
@@ -417,10 +421,18 @@ func _place_specials() -> void:
 
 func _flush() -> void:
 	var counts := {}
+	tree_field = TreeField.new()
+	tree_field.name = "Trees"
+	tree_field.foliage_material = foliage_material
+	add_child(tree_field)
 	for key in _buckets:
 		var kind: String = key[0]
 		var variant: int = key[1]
 		var items: Array = _buckets[key]
+		counts[kind] = counts.get(kind, 0) + items.size()
+		if kind == "conifer" or kind == "broadleaf":
+			tree_field.add_trees(_meshes[kind][variant], _custom[kind], items)
+			continue
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
@@ -452,6 +464,5 @@ func _flush() -> void:
 		mmi.visibility_range_end_margin = 150.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		add_child(mmi)
-		counts[kind] = counts.get(kind, 0) + items.size()
 	_buckets.clear()
 	print("[Scenery] ", counts, " cottages: ", _cottages.size())

@@ -71,6 +71,7 @@ var _birds: Birds
 var _daylight: Daylight
 var _lamps: StreetLights
 var _road: Road
+var _trees: TreeField
 var _surf_near := 0.0
 var _sea_coast: SeaCoast
 var _autoplay := false
@@ -114,6 +115,10 @@ func _ready() -> void:
 			_demo = true # as if left on the title screen: rides itself, loops at the end
 		elif arg.begins_with("--fast="):
 			Engine.time_scale = float(arg.get_slice("=", 1))
+		elif arg.begins_with("--imposters="):
+			GameSettings.tree_imposters = arg.get_slice("=", 1) == "yes"
+		elif arg.begins_with("--forest="):
+			GameSettings.forest = clampi(["normal", "thick"].find(arg.get_slice("=", 1).to_lower()), 0, 1)
 		elif arg.begins_with("--offroad="):
 			_offroad = float(arg.get_slice("=", 1))
 		elif arg.begins_with("--mountain="):
@@ -215,6 +220,7 @@ func _ready() -> void:
 	_birds.name = "Birds"
 	add_child(_birds)
 	_birds.gulls_passing.connect(func() -> void: _audio.gull_call())
+	GameSettings.changed.connect(_on_settings_changed)
 	await _build(run_seed)
 	if not _tour.is_empty():
 		await _run_tour()
@@ -390,9 +396,12 @@ func _build(p_seed: int) -> void:
 	scenery.toon_material = _mats.toon
 	scenery.rock_material = _mats.rock
 	scenery.detail = GameSettings.detail_factor()
+	scenery.forest = GameSettings.FOREST_AMOUNT[GameSettings.forest]
 	scenery.snow_line = snow_lines[weather]
 	_world.add_child(scenery)
 	scenery.build(course, field, land, road, props)
+	_trees = scenery.tree_field
+	await _trees.show_imposters(GameSettings.tree_imposters)
 	_log("scenery placed")
 	_progress("Building the town", 0, 1)
 	await get_tree().process_frame
@@ -510,7 +519,7 @@ func _set_snowfall(amount: int) -> void:
 
 
 func _build_key() -> String:
-	return "%d/%d/%d/%d/%d/%d" % [run_seed, mountain, path_width, GameSettings.detail, bends, weather]
+	return "%d/%d/%d/%d/%d/%d/%d" % [run_seed, mountain, path_width, GameSettings.detail, bends, weather, GameSettings.forest]
 
 
 func _progress(label: String, done: int, total: int) -> void:
@@ -660,6 +669,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	match event.keycode:
 		KEY_F3:
 			_hud.debug_visible = not _hud.debug_visible
+		KEY_F4:
+			GameSettings.tree_imposters = not GameSettings.tree_imposters
+			GameSettings.apply()
+			GameSettings.save_settings()
 		KEY_M:
 			_audio.set_muted(not _audio.muted)
 		KEY_B:
@@ -782,14 +795,27 @@ func _process(delta: float) -> void:
 	# No words during the ride (nothing to translate): the controls are on the title screen,
 	# and running onto the grass is felt (judder, spray, crunch) rather than read.
 	if _hud.debug_visible:
-		_hud.set_debug("seed %d   %.0f / %.0f m (%.0f%%)   %d:%02d\ntown: %s, %.0f m beyond true place (target %.0f), moved %d times%s\nmusic: %s\nfps %d" % [
+		_hud.set_debug("seed %d   %.0f / %.0f m (%.0f%%)   %d:%02d\ntown: %s, %.0f m beyond true place (target %.0f), moved %d times%s\nmusic: %s\ntrees: %d, %s (F4)\nfps %d   %.2f million triangles   %d draws" % [
 			run_seed, _rider.s, course.length, 100.0 * _rider.s / course.length,
 			int(_rider.ride_time / 60.0), int(_rider.ride_time) % 60,
 			"hidden" if town.hidden else "in view", town.extra, town.target_extra, town.moves,
-			"  (true place, locked)" if town.locked else "", _music.description, Engine.get_frames_per_second()])
+			"  (true place, locked)" if town.locked else "", _music.description, _trees.count(), "imposters" if _trees.imposters else "full models",
+			Engine.get_frames_per_second(), _drawn(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1.0e6,
+			_drawn(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
 	else:
 		_hud.set_debug("")
 	_take_shots()
+
+
+## What the last frame drew, shadows included.
+static func _drawn(what: RenderingServer.RenderingInfo) -> int:
+	return RenderingServer.get_rendering_info(what)
+
+
+## Options and F4 switch the distant trees over while riding.
+func _on_settings_changed() -> void:
+	if state != State.LOADING and is_instance_valid(_trees) and _trees.imposters != GameSettings.tree_imposters:
+		_trees.show_imposters(GameSettings.tree_imposters)
 
 
 ## Test stills: puts the rider at each run fraction (the town where the trick would have
@@ -819,7 +845,8 @@ func _run_tour() -> void:
 		_daylight.update(f)
 		var path := "%s/tour_seed%d_%03d%s.png" % [dir, run_seed, int(f * 1000.0), "" if is_nan(_tour_yaw[ti]) else "_look%d" % int(_tour_yaw[ti])]
 		get_viewport().get_texture().get_image().save_png(path)
-		print("[Tour] %s  town %.0f m beyond its true place, %s" % [path, town.extra, "hidden" if town.is_hidden(_camera, _rider.s) else "IN VIEW"])
+		print("[Tour] %s  town %.0f m beyond its true place, %s; %.2f million triangles, %d draws" % [path, town.extra, "hidden" if town.is_hidden(_camera, _rider.s) else "IN VIEW",
+			_drawn(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1.0e6, _drawn(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
 	get_tree().quit()
 
 

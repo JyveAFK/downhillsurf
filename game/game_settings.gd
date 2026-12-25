@@ -11,6 +11,7 @@ enum Weather { CLEAR, FROSTY, ICY }
 enum PathWidth { THIN, MEDIUM, WIDE }
 enum TimeOfDay { MORNING, AFTERNOON, MAGIC_HOUR, NIGHT, SUNSET_RIDE }
 enum Detail { LOW, MEDIUM, HIGH, PHONE }
+enum Forest { NORMAL, THICK }
 enum Touch { AUTO, ON, OFF }
 
 const MOUNTAIN_NAMES := ["Towering", "Long", "Steep", "Alpine"]
@@ -22,6 +23,9 @@ const PATH_NAMES := ["Thin path", "Medium road", "Wide road"]
 const TIME_NAMES := ["Morning", "Afternoon", "Magic hour", "Moonlit night", "Sunset ride"]
 const CAMERA_NAMES := ["Close", "Wide in hairpins", "Very close", "Tight"]
 const DETAIL_NAMES := ["Low", "Medium", "High", "Phone"]
+const FOREST_NAMES := ["Normal", "Twice the trees"]
+## How many trees, times the usual, for each Forest.
+const FOREST_AMOUNT := [1.0, 2.0]
 const TOUCH_NAMES := ["Auto (touch screens)", "Always on", "Off"]
 ## Actions the player can rebind, with their names on the options screen.
 const ACTIONS := {
@@ -45,6 +49,10 @@ const END_CAMERA_RANGE := Vector2(1.2, 14.0)
 var depth_blur := true
 var speed_blur := false
 var detail: int = Detail.MEDIUM
+## Distant trees as imposters (see TreeField) instead of full models. Changes at once.
+var tree_imposters := false
+## How many trees stand on the hills. Changes on the next ride.
+var forest: int = Forest.NORMAL
 var fullscreen := false
 ## On-screen touch controls: Auto shows them only on a touch screen (phone, tablet, or a
 ## phone or tablet's browser), never on a plain desktop.
@@ -154,6 +162,8 @@ func save_settings() -> void:
 	cf.set_value("controls_touch", "tilt", tilt_steering)
 	cf.set_value("view", "speed_blur", speed_blur)
 	cf.set_value("view", "detail", detail)
+	cf.set_value("view", "tree_imposters", tree_imposters)
+	cf.set_value("view", "forest", forest)
 	cf.set_value("view", "fullscreen", fullscreen)
 	cf.set_value("ride", "seed", ride_seed)
 	cf.set_value("ride", "mountain", mountain)
@@ -179,6 +189,8 @@ func load_settings() -> void:
 	end_camera_distance = clampf(float(cf.get_value("view", "end_camera_distance", end_camera_distance)), END_CAMERA_RANGE.x, END_CAMERA_RANGE.y)
 	speed_blur = bool(cf.get_value("view", "speed_blur", speed_blur))
 	detail = int(cf.get_value("view", "detail", detail))
+	tree_imposters = bool(cf.get_value("view", "tree_imposters", tree_imposters))
+	forest = clampi(int(cf.get_value("view", "forest", forest)), 0, FOREST_NAMES.size() - 1)
 	fullscreen = bool(cf.get_value("view", "fullscreen", fullscreen))
 	ride_seed = int(cf.get_value("ride", "seed", ride_seed))
 	mountain = int(cf.get_value("ride", "mountain", mountain))
