@@ -68,6 +68,7 @@ var _arm_r: Node3D
 var _leg_l: Node3D
 var _leg_r: Node3D
 var _hair: Node3D
+var _tops: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
@@ -93,6 +94,13 @@ func _pose(_delta: float) -> void:
 		_pose_placeholder()
 	elif _tree != null:
 		_pose_tree()
+
+
+## A friend's colour, to tell riders apart: the built-in figure's shirt. A model of your own
+## stays as it is, unless a script on it has this function too.
+func tint(c: Color) -> void:
+	for part in _tops:
+		(part.material_override as ShaderMaterial).set_shader_parameter("albedo", c)
 
 
 # --- Animations ---------------------------------------------------------------------------
@@ -285,7 +293,7 @@ func _build_placeholder() -> void:
 			_leg_l = hip
 		else:
 			_leg_r = hip
-	Board._part(_body, _capsule(0.17, 0.62), top, shader, Vector3(0, 1.08, 0.02), Vector3(-0.15, 0, 0))
+	_tops = [Board._part(_body, _capsule(0.17, 0.62), top, shader, Vector3(0, 1.08, 0.02), Vector3(-0.15, 0, 0))]
 	Board._part(_body, _box(Vector3(0.28, 0.32, 0.14)), Color(0.95, 0.78, 0.3), shader, Vector3(0, 1.12, 0.2), Vector3(-0.15, 0, 0))
 	var head := Node3D.new()
 	head.position = Vector3(0, 1.5, -0.02)
@@ -300,7 +308,7 @@ func _build_placeholder() -> void:
 		var shoulder := Node3D.new()
 		shoulder.position = Vector3(0.17 * side, 1.3, 0.02)
 		_body.add_child(shoulder)
-		Board._part(shoulder, _capsule(0.05, 0.55), top, shader, Vector3(0, -0.25, 0))
+		_tops.append(Board._part(shoulder, _capsule(0.05, 0.55), top, shader, Vector3(0, -0.25, 0)))
 		Board._part(shoulder, _sphere(0.05), skin, shader, Vector3(0, -0.53, 0))
 		if side < 0.0:
 			_arm_l = shoulder

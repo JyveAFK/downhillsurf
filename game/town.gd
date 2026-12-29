@@ -121,6 +121,13 @@ func reset() -> void:
 	position = true_origin + axis * extra
 
 
+## Straight to where it belongs for a rider at `rider_s`, who starts there.
+func jump_to(rider_s: float, rider_pos: Vector3) -> void:
+	_update_target(rider_s, rider_pos)
+	extra = target_extra
+	position = true_origin + axis * extra
+
+
 # --- The trick ---------------------------------------------------------------------------
 
 func update(delta: float, camera: Camera3D, rider_s: float, rider_pos: Vector3) -> void:

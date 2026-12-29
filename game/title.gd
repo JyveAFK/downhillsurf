@@ -9,6 +9,9 @@ var _menu: PanelContainer
 var _options: OptionsMenu
 var _seed_box: SpinBox
 var _world: TitleWorld
+var _friends: FriendsCard
+var _ride_button: Button
+var _with: Label
 
 
 func _ready() -> void:
@@ -21,6 +24,10 @@ func _ready() -> void:
 	if GameSettings.title_visits > 0:
 		GameSettings.ride_seed += 1
 	GameSettings.title_visits += 1
+	Friends.phase = Friends.Phase.TITLE
+	Friends.note = Callable()
+	if not Friends.is_on():
+		Friends.restore_choices()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	theme = Ui.theme()
 	# The rider rolling slowly along a ridge high above the bay, the camera circling.
@@ -54,12 +61,19 @@ func _ready() -> void:
 		GameSettings.time_of_day = i
 		_world.set_time(i)), 150.0))
 	var ride := Ui.button("Ride", _ride, 60.0)
+	_ride_button = ride
 	v.add_child(ride)
+	_with = Ui.text("", 18)
+	_with.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_with)
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 12)
 	var opt := Ui.button("Options", _show_options, 46.0)
 	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buttons.add_child(opt)
+	var friends := Ui.button("Friends", _show_friends, 46.0)
+	friends.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	buttons.add_child(friends)
 	if not OS.has_feature("web"):
 		var quit := Ui.button("Quit", func() -> void: get_tree().quit(), 46.0)
 		quit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -78,7 +92,30 @@ func _ready() -> void:
 		_options.visible = false
 		_menu.visible = true
 		ride.grab_focus())
+	_friends = FriendsCard.new()
+	_friends.visible = false
+	add_child(_friends)
+	_friends.closed.connect(func() -> void:
+		_friends.visible = false
+		_menu.visible = true
+		ride.grab_focus())
+	Friends.changed.connect(_show_who)
+	_show_who()
 	ride.grab_focus.call_deferred()
+
+
+## Who is riding along, under the Ride button. In a friend's ride, they pick it.
+func _show_who() -> void:
+	var names: Array[String] = []
+	for number: int in Friends.room.dicOthers:
+		names.append(Friends.friend_name(number))
+	_ride_button.disabled = Friends.is_on() and not Friends.is_host()
+	_with.visible = Friends.is_on()
+	if _ride_button.disabled:
+		var host := Friends.host_number()
+		_with.text = "Waiting for %s to pick a ride" % (Friends.friend_name(host) if host != 0 else "your friend")
+	else:
+		_with.text = "Riding with " + ", ".join(names) if not names.is_empty() else "Your ride is open: nobody has joined yet"
 
 
 ## No input for a minute: start a ride that rides itself (the player can take over).
@@ -91,7 +128,12 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	_idle += delta
+	if Friends.should_follow():
+		Friends.follow()
+		set_process(false)
+		get_tree().change_scene_to_file(MAIN)
+		return
+	_idle = _idle + delta if not Friends.is_on() else 0.0
 	if _idle >= GameSettings.IDLE_SECONDS:
 		_idle = -INF
 		GameSettings.demo = true
@@ -103,11 +145,19 @@ func _ride() -> void:
 	get_tree().change_scene_to_file(MAIN)
 
 
+func _show_friends() -> void:
+	_menu.visible = false
+	_friends.open_card()
+
+
 func _show_options() -> void:
 	_menu.visible = false
 	_options.visible = true
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("pause") and _options.visible:
-		_options.closed.emit()
+	if event.is_action_pressed("pause"):
+		if _options.visible:
+			_options.closed.emit()
+		elif _friends.visible:
+			_friends.closed.emit()

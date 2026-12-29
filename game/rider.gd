@@ -65,6 +65,8 @@ var coast: Course
 ## Metres of the main road's end that `coast` starts with (it overlaps, for a seamless switch).
 var coast_lead := 0.0
 var coasting := false
+## Moves the wind that hair and such ripple in (the player's rider; friends don't).
+var sets_wind := true
 ## Where on `coast` the ride comes to a stop (the end square), or -1 to roll on until you
 ## stop by yourself.
 var end_stop_s := -1.0
@@ -398,12 +400,8 @@ func _place() -> void:
 	if _board != null:
 		_board.set("speed", speed)
 		_board.set("lean", lean)
-	# The riding wind, for hair (shaders/hair_ripple.gdshader) and anything else that
-	# wants it: the direction it blows (world space) and its strength from the speed.
-	var wind_dir := global_transform.basis.z # blowing back along the board (its nose is -Z)
-	var gust := clampf(speed / 18.0, 0.0, 1.0) if mode == Mode.RIDE else 0.0
-	_wind = lerpf(_wind, gust, 0.1)
-	RenderingServer.global_shader_parameter_set("rider_wind", Vector4(wind_dir.x, wind_dir.y, wind_dir.z, _wind))
+	if sets_wind:
+		_blow()
 	if mode == Mode.OFF:
 		# Standing on the ground beside the board (it may be a little lower or higher),
 		# looking back up the road.
@@ -428,6 +426,15 @@ func _place() -> void:
 	_model.off = mode == Mode.OFF
 	_model.ending = has_arrived
 	_model.off_time = off_time
+
+
+## The riding wind, for hair (shaders/hair_ripple.gdshader) and anything else that wants it:
+## the direction it blows (world space) and its strength from the speed.
+func _blow() -> void:
+	var wind_dir := global_transform.basis.z # blowing back along the board (its nose is -Z)
+	var gust := clampf(speed / 18.0, 0.0, 1.0) if mode == Mode.RIDE else 0.0
+	_wind = lerpf(_wind, gust, 0.1)
+	RenderingServer.global_shader_parameter_set("rider_wind", Vector4(wind_dir.x, wind_dir.y, wind_dir.z, _wind))
 
 
 func world_position() -> Vector3:

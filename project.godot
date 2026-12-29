@@ -15,6 +15,7 @@ boot_splash/fullsize=false
 
 Quality="*res://game/quality.gd"
 GameSettings="*res://game/game_settings.gd"
+Friends="*res://game/share/friends.gd"
 
 [display]
 

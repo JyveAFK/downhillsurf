@@ -490,6 +490,44 @@ each side of the opening.
 - Town trick: `hold_distance`, `hold_most`, `release_start`, `release_end`, `hidden_delay`, `creep` on `Town`.
 - Length of the ride: `length` in `game/course.gd`.
 
+## Riding with friends
+
+Up to eight people ride the same road at the same moment, through a
+[NoisyServer](https://github.com/JyveAFK/NoisyServer), on the desktop and in a browser together.
+
+**Setting it up.** The server needs `downhillsurf` in its `Games` setting, and nothing else of
+the game. Put its address in `server_settings.tres` (open it in the editor and fill in *Address*)
+before exporting; a player can type another one on the card. A game in a browser needs an
+`https` address, and the page it is on must be in the server's `AllowedOrigins` (itch.io is there
+from the start).
+
+**Riding.** *Friends* on the title screen opens a ride and shows a share code; the others type it
+in. The one who opened it (the host) picks the ride, and the others follow by themselves to the
+same seed, mountain, bends, path, weather and time of day.
+
+- Everyone waits at the top until all have loaded. A coloured dot for each rider fills in as they
+  get there; then the host pushes off and a countdown sets everybody going together.
+- Whoever comes later starts just behind the host.
+- Riders have their name above them and a shirt in their own colour. They ride through each other.
+- When the host picks the next ride, the others follow. A guest who picks the title screen leaves
+  the ride; if the host leaves, the others ride on.
+- Pausing stops only your own rider, and the others see you stopped. The next ride does not start
+  by itself while friends are there.
+
+**How friends are placed.** Each game sends a small note about its rider four times a second: how
+far along the road, how far to the side, speed, lean and the controls held. In between, a friend
+rides on by the very rules your own rider follows (`FriendRider` is a `Rider`), so they lean into
+the bends with the road. When the next note comes, the difference is eased away. The town that
+never gets closer is somewhere else for each rider, so a friend already in the village is drawn
+in your village.
+
+Raise `Friends.VERSION` whenever the notes or the riding rules in `rider.gd` change: a friend with
+another version is told so instead of being shown in the wrong place. A game that runs below about
+8 frames a second falls behind the clock, and its rider is then misplaced for the others.
+
+`tools/friends_check.tscn` rides with friends on a real server and prints how far off the guesses
+were (see the top of `tools/friends_check.gd`).
+
 ## Desktop, web and phones
 
 Made on Forward+ (desktop). Everything also runs on the Compatibility renderer used for

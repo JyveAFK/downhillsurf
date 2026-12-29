@@ -23,6 +23,7 @@ var debug_visible := false
 var _menu: PanelContainer
 var _menu_info: Label
 var _resume: Button
+var _picks: Array[Button] = [] # restart and new seed, in the menu and on the finish card
 var _options: OptionsMenu
 var _loading: VBoxContainer
 var _loading_label: Label
@@ -107,8 +108,12 @@ func _ready() -> void:
 	mv.add_child(_menu_info)
 	_resume = Ui.button("Resume", func() -> void: resume_requested.emit(), 54.0)
 	mv.add_child(_resume)
-	mv.add_child(Ui.button("Restart this ride", func() -> void: restart_requested.emit(), 46.0))
-	mv.add_child(Ui.button("New seed", func() -> void: new_seed_requested.emit(), 46.0))
+	_picks = [Ui.button("Restart this ride", func() -> void: restart_requested.emit(), 46.0),
+			Ui.button("New seed", func() -> void: new_seed_requested.emit(), 46.0),
+			_icon_button(Glyph.Kind.REPLAY, func() -> void: restart_requested.emit()),
+			_icon_button(Glyph.Kind.DICE, func() -> void: new_seed_requested.emit())]
+	mv.add_child(_picks[0])
+	mv.add_child(_picks[1])
 	mv.add_child(Ui.button("Options", func() -> void:
 		_menu.visible = false
 		_options.visible = true, 46.0))
@@ -158,8 +163,8 @@ func _ready() -> void:
 	buttons.add_theme_constant_override("separation", 14)
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	fv.add_child(buttons)
-	buttons.add_child(_icon_button(Glyph.Kind.REPLAY, func() -> void: restart_requested.emit()))
-	buttons.add_child(_icon_button(Glyph.Kind.DICE, func() -> void: new_seed_requested.emit()))
+	buttons.add_child(_picks[2])
+	buttons.add_child(_picks[3])
 	buttons.add_child(_icon_button(Glyph.Kind.HOME, func() -> void: title_requested.emit()))
 	_finish.visible = false
 	# Off to the right, so the seafront stays in view as you coast along.
@@ -255,6 +260,12 @@ func show_menu(info: String) -> void:
 	_options.visible = false
 	_finish.visible = false
 	_resume.grab_focus.call_deferred()
+
+
+## Riding along with a friend, who picks the next ride: the buttons for that go away.
+func set_follows(on: bool) -> void:
+	for b in _picks:
+		b.visible = not on
 
 
 func hide_cards() -> void:
