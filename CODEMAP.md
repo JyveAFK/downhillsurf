@@ -51,7 +51,7 @@ and how to add your own models is in [README.md](README.md).
 ## The rest
 
 - `shaders/`: named by what they draw. `toon_light.gdshaderinc` is the shared lighting.
-- `addons/noise_terrain/`: NoisyTerrain's height recipe, and its tree imposter baker (`impostor/`), copied unchanged.
+- `addons/noise_terrain/`: NoisyTerrain's height recipe, and its tree imposter baker (`impostor/`), copied unchanged but for a later NoisyTerrain fix: `impostor_mips.gdshader`, used by the baker, makes the smaller copies of the pictures.
 - `addons/model_override/`: swaps placeholders for your own models by id (the Models dock), copied
   unchanged from JyveAFK/ModelOverride, so fix things there.
 - `tools/`: `map.gd` draws a seed from above; `music_clip.gd` (with its scene) plays a seed's music.
