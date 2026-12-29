@@ -1,0 +1,7 @@
+[gd_resource type="Resource" script_class="ServerSettings" format=3]
+
+[ext_resource type="Script" path="res://game/share/server_settings.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+address = ""

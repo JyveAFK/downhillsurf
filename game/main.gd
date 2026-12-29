@@ -69,7 +69,7 @@ extends Node3D
 ## Half the road's width for each path choice.
 const HALF_WIDTHS := [1.3, 2.4, 3.6]
 
-enum State { LOADING, MENU, RIDING, FINISHED }
+enum State { LOADING, MENU, RIDING, FINISHED, WAITING }
 
 var state := State.LOADING
 var course: Course
@@ -95,6 +95,11 @@ var _road: Road
 var _trees: TreeField
 var _scenery: Scenery
 var _clouds: Clouds
+## The friends on this road, and what shows while everyone waits at the top (see Friends).
+var _friends: FriendRiders
+var _waiting: WaitingCard
+var _paused_from := State.RIDING
+var _waited := 0.0
 var _surf_near := 0.0
 var _sea_coast: SeaCoast
 var _autoplay := false
@@ -190,6 +195,11 @@ func _ready() -> void:
 		elif arg.begins_with("--shots="):
 			_shots_dir = arg.get_slice("=", 1)
 			_shot_marks = [0.002, 0.08, 0.2, 0.3, 0.45, 0.6, 0.72, 0.85, 0.93, 0.995]
+	if Friends.is_on() and Friends.phase == Friends.Phase.TITLE:
+		_share_choices()
+		Friends.begin() # the host's next ride (the others come here by follow())
+	Friends.note = func() -> PackedByteArray: return FriendRider.pack(_rider, state == State.MENU)
+	Friends.changed.connect(_on_friends_changed)
 	props = PropModels.apply(props) # your own models from the Models dock
 	_make_materials()
 	_daylight = Daylight.new()
@@ -231,6 +241,9 @@ func _ready() -> void:
 	_hud.new_seed_requested.connect(func() -> void: _on_ride_requested(run_seed + 1))
 	_hud.title_requested.connect(_to_title)
 	_hud.use_dial(props.speed_dial if props != null else null)
+	_waiting = WaitingCard.new()
+	_hud.add_child(_waiting)
+	_on_friends_changed()
 	_audio = RideAudio.new()
 	add_child(_audio)
 	_music = RideMusic.new()
@@ -480,6 +493,13 @@ func _build(p_seed: int) -> void:
 	_rider.coast_lead = 60.0
 	_rider.coast = Course.along(town.coast_points(_rider.coast_lead), course.half_width)
 	_rider.end_stop_s = _rider.coast.closest_s(town.stop_point())
+	_friends = FriendRiders.new()
+	_friends.name = "Friends"
+	_friends.player = _rider
+	_friends.props = props
+	_friends.town = town
+	_world.add_child(_friends)
+	Friends.road_end = course.points[course.last_index()]
 	_camera.field = field
 	_daylight.time = time_of_day
 	_daylight.weather = weather
@@ -566,9 +586,13 @@ func _log(what: String) -> void:
 
 # --- Riding ------------------------------------------------------------------------------
 
-func _on_ride_requested(p_seed: int) -> void:
-	if state == State.LOADING:
-		return
+func _on_ride_requested(p_seed: int, following := false) -> void:
+	if state == State.LOADING or (Friends.follows() and not following):
+		return # (With friends, the one whose ride it is picks the next.)
+	if Friends.is_host():
+		_share_choices()
+		GameSettings.ride_seed = p_seed
+		Friends.begin()
 	_hud.hide_cards()
 	get_tree().paused = false
 	run_seed = p_seed
@@ -581,9 +605,9 @@ func _on_ride_requested(p_seed: int) -> void:
 func _start_ride() -> void:
 	_rider.reset()
 	town.reset()
+	if Friends.is_on():
+		_line_up()
 	_camera.snap()
-	_rider.riding = true
-	state = State.RIDING
 	_at_end = false
 	_idle = 0.0
 	if _daylight.time != time_of_day:
@@ -591,14 +615,104 @@ func _start_ride() -> void:
 		_daylight._last_mix = -1.0
 		_daylight.update(0.0)
 	_hud.hide_cards()
-	_music.start(run_seed)
 	_birds.setup(run_seed)
+	if Friends.is_on():
+		Friends.phase = Friends.Phase.WAITING
+		_waited = 0.0
+		state = State.WAITING
+	else:
+		_set_off()
+
+
+func _set_off() -> void:
+	_waiting.stop()
+	_rider.riding = true
+	state = State.RIDING
+	Friends.phase = Friends.Phase.RIDING if Friends.is_on() else Friends.Phase.TITLE
+	_music.start(run_seed)
 	print("[Music] ", _music.description)
 
 
-func _pause() -> void:
-	if state != State.RIDING:
+# --- With friends (see Friends) ----------------------------------------------------------
+
+## The ride the friends get is the one ridden here, also when it was picked in the editor.
+func _share_choices() -> void:
+	GameSettings.ride_seed = run_seed
+	GameSettings.mountain = mountain
+	GameSettings.bends = bends
+	GameSettings.weather = weather
+	GameSettings.path_width = path_width
+	GameSettings.time_of_day = time_of_day
+
+
+## Goes on to the ride that the host has picked.
+func _follow() -> void:
+	Friends.follow()
+	mountain = GameSettings.mountain
+	bends = GameSettings.bends
+	weather = GameSettings.weather
+	path_width = GameSettings.path_width
+	time_of_day = GameSettings.time_of_day
+	print("[Friends] on to %s's ride: seed %d" % [Friends.friend_name(Friends.host_number()), GameSettings.ride_seed])
+	_on_ride_requested(GameSettings.ride_seed, true)
+
+
+## Everyone's own place at the top, two by two with the host at the back, who then sees them
+## all, and in the end square.
+func _line_up() -> void:
+	var place := posmod(Friends.room.intNumber - 1, 8)
+	var row := floori(place / 2.0)
+	_rider.s = 6.0 + 3.0 * row
+	_rider.lateral = course.half_width * (0.42 if place % 2 == 0 else -0.42)
+	# 0, 3 m further, 3 m before, 6 m further...
+	_rider.stop_s = _rider.end_stop_s + 3.0 * ceilf(place / 2.0) * (1.0 if place % 2 == 1 else -1.0)
+	_rider.step(0.0)
+
+
+## Waiting at the top until the host sets the group off.
+func _wait(delta: float) -> void:
+	_waited += delta
+	var at := Friends.start_time()
+	var host := Friends.host_about()
+	if Friends.follows() and not host.is_empty() and int(host.phase) == Friends.Phase.RIDING and int(host.ride) == Friends.ride_number and (is_inf(at) or Friends.now() > at + 1.5):
+		# They have set off already: start just behind them.
+		var lead := _friends.host()
+		if (lead != null and lead.is_known()) or _waited > 4.0:
+			if lead != null:
+				_start_behind(lead)
+			_set_off()
 		return
+	if Friends.now() >= at or (Friends.is_host() and Friends.group().is_empty()) or not (Friends.is_host() or Friends.follows()):
+		if Friends.is_host() and is_inf(Friends.go_at):
+			Friends.go_at = Friends.now()
+		_set_off()
+		return
+	if Friends.is_host() and (Input.is_action_just_pressed("push") or _hud.touch_push > 0.5 or ((_autoplay or _demo) and Friends.all_ready() and _waited > 1.0)):
+		Friends.go()
+	_waiting.show_group(at - Friends.now())
+
+
+func _start_behind(lead: FriendRider) -> void:
+	if lead.whole_s() < 60.0:
+		return # hardly gone: the usual start will do
+	_rider.s = minf(lead.whole_s() - 12.0, course.finish_s() - 60.0)
+	_rider.lateral = clampf(-signf(lead.lateral) * 0.4, -0.5, 0.5) * course.half_width
+	_rider.speed = maxf(lead.speed, 4.0)
+	_rider.step(0.0)
+	town.jump_to(_rider.s, _rider.world_position())
+	_camera.snap()
+	print("[Friends] starting behind %s at %.0f m" % [lead.friend_name, _rider.s])
+
+
+func _on_friends_changed() -> void:
+	_hud.set_follows(Friends.follows())
+
+
+func _pause() -> void:
+	if state != State.RIDING and state != State.WAITING:
+		return
+	_paused_from = state
+	_waiting.stop()
 	state = State.MENU
 	_hud.show_menu("Seed %d · %s · %s · %s · %s · %s\nMusic: %s" % [run_seed, GameSettings.MOUNTAIN_NAMES[mountain], GameSettings.PATH_NAMES[path_width], GameSettings.BENDS_NAMES[bends], GameSettings.WEATHER_NAMES[weather], GameSettings.TIME_NAMES[time_of_day], _music.description])
 
@@ -607,7 +721,7 @@ func _resume() -> void:
 	if state != State.MENU:
 		return
 	_hud.close_menu()
-	state = State.RIDING
+	state = _paused_from
 	# Settings may have changed in the options.
 	_camera.style = GameSettings.camera_style as ChaseCamera.Style
 	_camera.end_distance = GameSettings.end_camera_distance
@@ -615,6 +729,9 @@ func _resume() -> void:
 
 
 func _to_title() -> void:
+	if Friends.follows():
+		Friends.leave()
+		Friends.restore_choices()
 	GameSettings.save_settings()
 	get_tree().change_scene_to_file("res://game/title.tscn")
 
@@ -650,7 +767,7 @@ func _on_finished() -> void:
 	_snap_later("ending_orbit1", 15.0)
 	_snap_later("ending_orbit2", 35.0)
 	_snap_later("ending_orbit3", 50.0)
-	if _autoplay and _shots_dir == "":
+	if _autoplay and _shots_dir == "" and not Friends.is_on():
 		await get_tree().create_timer(3.0 * Engine.time_scale).timeout
 		_start_ride()
 		return
@@ -688,7 +805,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event is InputEventScreenDrag:
 			_look_drag += event.relative * 0.006
 	if event.is_action_pressed("pause"):
-		if state == State.RIDING:
+		if state == State.RIDING or state == State.WAITING:
 			_pause()
 		elif state == State.MENU and not _hud.back():
 			_resume()
@@ -731,10 +848,15 @@ func stick_curve(v: float) -> float:
 func _process(delta: float) -> void:
 	if course == null or state == State.LOADING:
 		return
+	if Friends.should_follow():
+		_follow()
+		return
 	if state == State.MENU:
 		_music.in_tunnel = true # hushed while paused
 		return
-	if state == State.RIDING and _at_end and not _autoplay:
+	if state == State.WAITING:
+		_wait(delta)
+	if state == State.RIDING and _at_end and not _autoplay and not Friends.is_on():
 		_idle += delta # (game time, so --fast tests it quickly)
 		if _idle >= GameSettings.IDLE_SECONDS:
 			_loop_on()

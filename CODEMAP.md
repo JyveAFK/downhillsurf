@@ -51,13 +51,28 @@ and how to add your own models is in [README.md](README.md).
 | `blob_shadow.gd` | The soft shadow under the rider when the sun casts none |
 | `speed_dial_3d.gd`, `speed_dial.gd` | The dial in use; the older flat one, still usable through a PropSet |
 
+## Riding with friends (`game/share/`)
+
+Through a [NoisyServer](https://github.com/JyveAFK/NoisyServer), which only passes messages on.
+
+| File | What it does | Connects to |
+| --- | --- | --- |
+| `friends.gd` | The Friends autoload: opening, joining and leaving a ride, who is how far, the start, and the clocks compared | Main, the title, the files below |
+| `friend_rider.gd` | One friend on the road: a `Rider` that runs the same riding rules between messages; packs and reads those messages | `rider.gd`, Course, Town |
+| `friend_riders.gd` | Makes and removes the friends in the world | Made by Main |
+| `friends_card.gd` | The Friends card: name, server, share code | The title |
+| `waiting_card.gd` | Who is ready at the top, and the countdown | Main |
+| `server_settings.gd` | The type of `server_settings.tres` (in the root), which holds the server's address | Friends |
+| `noisy_server.gd`, `live_room.gd` | Copied unchanged from NoisyServer's `godot/`, so fix things there | Friends |
+
 ## The rest
 
 - `shaders/`: named by what they draw. `toon_light.gdshaderinc` is the shared lighting. Colours go through `source_light()` and `scene_colour()` (`addons/noise_terrain/shaders/colour.gdshaderinc`), so that the web shows them as the desktop does.
 - `addons/noise_terrain/`: NoisyTerrain's height recipe, its `shaders/colour.gdshaderinc`, and its tree imposter baker (`impostor/`), copied unchanged but for a later NoisyTerrain fix: `impostor_mips.gdshader`, used by the baker, makes the smaller copies of the pictures.
 - `addons/model_override/`: swaps placeholders for your own models by id (the Models dock), copied
   unchanged from JyveAFK/ModelOverride, so fix things there.
-- `tools/`: `map.gd` draws a seed from above; `music_clip.gd` (with its scene) plays a seed's music.
+- `tools/`: `map.gd` draws a seed from above; `music_clip.gd` (with its scene) plays a seed's music;
+  `friends_check.gd` (with its scene) rides with friends on a real server and measures how well they are placed.
 
 ## Using parts in another project
 
@@ -73,7 +88,7 @@ toon shaders here, and has since changed its copies. To reuse parts:
 
 ## Where to start for common jobs
 
-- **Ride feel:** exports on `rider.gd`; top speed is on Main.
+- **Ride feel:** exports on `rider.gd`; top speed is on Main. Friends' games run the same rules, so raise `Friends.VERSION` with any change.
 - **Bends, hairpins, tunnels, length:** `course.gd`. Check with `tools/map.gd`.
 - **Ground near the road:** `world_field.gd`. **Hills further out:** `land.gd`.
 - **Colours and time of day:** `daylight.gd`; materials in `_make_materials()` in `main.gd`.
