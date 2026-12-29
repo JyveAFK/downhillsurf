@@ -251,7 +251,8 @@ seed again, take one off it on the title screen.
 
 The town and its hills are one piece (`game/town.gd`). Its true place is where the road
 ends, but for most of the ride it is pushed further out along the coast, held at about the
-distance it had at the start (`hold_distance`). It only moves while you cannot see it:
+distance it had at the start (`hold_distance`; up to `hold_most` on the longer roads, as
+further off the haze would hide it). It only moves while you cannot see it:
 behind a crest, a cutting, rocks, out of view on a bend, or while you are in a tunnel. It
 checks this ten times a second by marching sight lines from the camera to points on the
 town's roofs and hills over the ground heights. From about 60% of the run the hold eases
@@ -486,7 +487,7 @@ each side of the opening.
 - Ground, road, water and cloud colours: shader parameters (see `_make_materials()` in
   `game/main.gd`, or the uniforms at the top of each shader).
 - Ride feel: `Rider` (assist, speeds, drag, brake, lean). Camera: `ChaseCamera`.
-- Town trick: `hold_distance`, `release_start`, `release_end`, `hidden_delay`, `creep` on `Town`.
+- Town trick: `hold_distance`, `hold_most`, `release_start`, `release_end`, `hidden_delay`, `creep` on `Town`.
 - Length of the ride: `length` in `game/course.gd`.
 
 ## Desktop, web and phones

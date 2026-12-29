@@ -26,6 +26,10 @@ signal moved(from_extra: float, to_extra: float)
 
 ## Distance (along the course direction) the town is held at, at least.
 @export var hold_distance := 3700.0
+## On the longer roads (Long, Alpine) it starts further off than that, so it is held at the
+## distance it starts at instead, but no further than this: beyond it the haze swallows the
+## town. On Alpine it comes nearer until it is this far off, about half way, and stays there.
+@export var hold_most := 8000.0
 ## Run fraction where the hold starts to ease off, and where the town is back for good.
 @export var release_start := 0.6
 @export var release_end := 0.86
@@ -48,6 +52,7 @@ var locked := false
 var moves := 0
 var hidden_seconds := 0.0
 
+var _hold := 3700.0 # the distance this road's town is held at (see reset)
 var _hidden_for := 0.0
 var _check_timer := 0.0
 var _last_axis_dist := 0.0
@@ -107,6 +112,7 @@ func reset() -> void:
 	hidden_seconds = 0.0
 	_hidden_for = 0.0
 	_last_axis_dist = -1.0
+	_hold = maxf(hold_distance, minf((true_origin - course.position(0.0)).dot(axis), hold_most))
 	_update_target(0.0, course.position(0.0))
 	extra = target_extra
 	if not village:
@@ -140,7 +146,10 @@ func update(delta: float, camera: Camera3D, rider_s: float, rider_pos: Vector3) 
 		moved.emit(before, extra)
 	elif creep > 0.0 and target_extra > extra:
 		extra = minf(target_extra, extra + progress * creep)
-	if target_extra <= 0.0 and extra <= 0.0:
+	elif creep > 0.0 and rider_s >= release_end * course.length:
+		# The last metres home (hidden moves leave a metre or two over).
+		extra = maxf(target_extra, extra - progress * creep)
+	if target_extra <= 0.0 and extra <= 0.0 and rider_s >= release_end * course.length:
 		extra = 0.0
 		locked = true
 	position = true_origin + axis * extra
@@ -153,7 +162,7 @@ func _update_target(rider_s: float, rider_pos: Vector3) -> void:
 	var p := rider_s / course.length
 	var axis_dist := (true_origin - rider_pos).dot(axis)
 	var release := smoothstep(release_start, release_end, p)
-	var held := lerpf(maxf(hold_distance, axis_dist), axis_dist, release)
+	var held := lerpf(maxf(_hold, axis_dist), axis_dist, release)
 	if p >= release_end:
 		held = axis_dist
 	target_extra = maxf(held - axis_dist, 0.0)
