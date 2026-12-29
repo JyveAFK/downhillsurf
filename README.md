@@ -293,7 +293,8 @@ doubles the number of trees from the next ride.
   time. Your own tree models work too, and keep their own materials' look (with standard light).
 - Trees nearer than 150 m are always models, as are bushes and the trees in the town and on the
   island. Imposters cast no shadows: the sun's shadows end before they start.
-- The baker (`addons/noise_terrain/impostor/`) is copied unchanged from NoisyTerrain. The shader that
+- The baker (`addons/noise_terrain/impostor/`) is NoisyTerrain's, with a later fix of its own added: smaller copies of
+  the pictures average light (`impostor_mips.gdshader`), so far trees have no dark rims. The shader that
   draws the cards is the game's own, `shaders/tree_imposter.gdshaderinc`.
 
 ### About NoiseTerrain
