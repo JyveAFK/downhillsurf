@@ -180,6 +180,8 @@ func _process(delta: float) -> void:
 	_board.set("lean", sway)
 	_model.speed = roll_speed
 	_model.lean = sway / 0.78
+	var level := Transform3D(Basis.IDENTITY, _model.position)
+	_model.deck = level.affine_inverse() * (_board as Board).deck_shift() * level
 	RenderingServer.global_shader_parameter_set("rider_wind", Vector4(0, 0, 1, 0.12))
 	# The camera circles slowly round the rider's head, with the rider set to the right.
 	_yaw += TAU / orbit_seconds * delta

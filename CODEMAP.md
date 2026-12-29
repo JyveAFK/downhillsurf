@@ -40,6 +40,7 @@ and how to add your own models is in [README.md](README.md).
 | `rider.gd` | The ride along the road: speed, lean, drift, off the road, the ending |
 | `chase_camera.gd` | Camera styles and the end orbit |
 | `rider_model.gd`, `board.gd` (each with a `.tscn`) | The look of the rider and longboard |
+| `rigged_rider.gd` | Poses your own rigged character from code, when it has none of the animations `rider_model.gd` knows |
 | `offroad_spray.gd` | Grass, dust and ice spray |
 | `audio.gd`, `music.gd` | Wind, wheels, surf and gulls; the seeded music |
 | `title.gd`, `title_world.gd` | The title menu and the small world behind it |
@@ -72,6 +73,7 @@ Through a [NoisyServer](https://github.com/JyveAFK/NoisyServer), which only pass
 - `addons/model_override/`: swaps placeholders for your own models by id (the Models dock), copied
   unchanged from JyveAFK/ModelOverride, so fix things there.
 - `tools/`: `map.gd` draws a seed from above; `music_clip.gd` (with its scene) plays a seed's music;
+  `rider_poses.gd` (with its scene) shows every pose of the rider side by side;
   `friends_check.gd` (with its scene) rides with friends on a real server and measures how well they are placed.
 
 ## Using parts in another project
@@ -81,7 +83,7 @@ toon shaders here, and has since changed its copies. To reuse parts:
 
 - **Menus:** `ui.gd`, `options_menu.gd` and `game_settings.gd`, with `game_settings.gd` as the
   `GameSettings` autoload (it asks the `Quality` autoload, `quality.gd`, for its defaults) and the lean, brake and push actions in the input map.
-- **Rider and board models:** both scripts and scenes, `shaders/toon.gdshader` and
+- **Rider and board models:** both scripts and scenes, `rigged_rider.gd`, `shaders/toon.gdshader` and
   `toon_light.gdshaderinc`, the colour helper it includes, and the `[shader_globals]` from `project.godot`.
 - **Ride and camera:** `rider.gd` needs Course, Road and WorldField (it follows a road).
   `chase_camera.gd` needs Rider and WorldField.
@@ -92,6 +94,8 @@ toon shaders here, and has since changed its copies. To reuse parts:
 - **Bends, hairpins, tunnels, length:** `course.gd`. Check with `tools/map.gd`.
 - **Ground near the road:** `world_field.gd`. **Hills further out:** `land.gd`.
 - **Colours and time of day:** `daylight.gd`; materials in `_make_materials()` in `main.gd`.
+- **A rigged character's poses:** the functions named after them in `rigged_rider.gd`; look with
+  `tools/rider_poses.tscn`.
 - **The ending:** `town.gd` (the place), `rider.gd` (stopping), `chase_camera.gd` (the orbit),
   `hud.gd` (the card).
 - **A new model slot:** `prop_set.gd`, then its id in `prop_models.gd` and `model_placeholders.cfg`.

@@ -417,6 +417,12 @@ func _place() -> void:
 		_model.position = Vector3(0.0, DECK_HEIGHT, 0.0)
 		_model.rotation = Vector3.ZERO
 		_blob.position = Vector3(sin(lean) * 0.35, 0.0, 0.05) # under them as they lean
+	if mode == Mode.OFF:
+		_model.deck = Transform3D.IDENTITY
+	else:
+		# The rider leans further than the deck tilts.
+		var level := Transform3D(Basis.IDENTITY, _model.position)
+		_model.deck = (_lean_node.transform * level).affine_inverse() * (_board as Board).deck_shift() * level
 	_model.lean = lean / max_lean
 	_model.speed = speed
 	_model.tuck = 1.0 if tucked else 0.0
@@ -446,6 +452,11 @@ func body_position() -> Vector3:
 	if _model == null:
 		return world_position()
 	return _model.global_position + Vector3(0, 1.24, 0)
+
+
+## How high a rigged character's face is above their feet, 0 for any other rider.
+func face_height() -> float:
+	return _model.face_height() if _model != null else 0.0
 
 
 # --- Model -------------------------------------------------------------------------------

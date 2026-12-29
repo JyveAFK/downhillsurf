@@ -277,6 +277,7 @@ hidden, and how often it has moved.
 | `game/town.gd` | The seaside town, its hills, pier, boats and lighthouse, and the moving trick. |
 | `game/rider.gd`, `game/chase_camera.gd` | The ride (gravity, drag, brake, lean) and the chase camera (three styles; it moves with the rider before smoothing, so it never falls behind at speed). |
 | `game/rider_model.gd`, `game/board.gd` | The rider and the board, each in its own scene (`rider_model.tscn`, `board.tscn`). |
+| `game/rigged_rider.gd` | Poses a rigged character of yours that has no animations. |
 | `game/title.gd`, `game/options_menu.gd`, `game/game_settings.gd` | Title screen, options, and the saved settings (the `GameSettings` autoload). |
 | `game/clouds.gd`, `shaders/cloud.gdshader` | Fluffy cumulus: clusters of puffs with a flat base, painted in soft bands. |
 | `game/audio.gd`, `game/music.gd` | Wind rush that rises with speed, surf near the sea, and the seeded music. |
@@ -396,8 +397,23 @@ git restore --source=FETCH_HEAD --staged --worktree addons/model_override
 
 `game/rider_model.tscn`: add your character under the RiderModel node (the blocky figure
 only shows while it has no children of its own). Its origin is at the feet, standing on the
-deck, facing -Z. If the character has an AnimationPlayer, these animations are blended for
-you (any missing one is skipped):
+deck, facing -Z.
+
+**A rigged character needs no animations.** With a humanoid skeleton (the bone names of Mixamo,
+Unreal, Blender or Godot's own humanoid) it is posed from code by `game/rigged_rider.gd`: it
+stands sideways on the deck with the left foot in front, leans, tucks, brakes, pushes, steps off,
+sits, and waves at the end. It is measured from its own bones, so it may face any way and be any
+size, and the feet stay on the tilting deck. Each pose is a small function there. Look at them
+all side by side by running `tools/rider_poses.tscn`.
+
+To keep your character off GitHub, make `user_models/scenes/ride/rider.tscn`: a Node3D with
+`rider_model.gd` on it and your model (`.fbx` or `.glb`) as its child. The game finds it by that
+name. With one mesh and one material, a ShaderMaterial with `shaders/hair_ripple.gdshader` suits
+the whole character: your texture goes in `albedo_texture`. Turn `flip_weight` on until the mesh
+has the hair weights painted (see Hair), or all of it sways in the wind.
+
+**Animations of your own** are used instead as soon as the character has one or more with these
+names. They are blended for you (any missing one is skipped):
 
 | Animation | Kind | What it is |
 | --- | --- | --- |
