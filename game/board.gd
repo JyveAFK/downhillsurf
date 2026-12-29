@@ -31,6 +31,7 @@ var lean := 0.0
 
 var _deck: Node3D
 var _deck_rest := Basis.IDENTITY
+var _deck_home := Transform3D.IDENTITY # the untilted deck, in the board's space
 var _wheel_list: Array[Node3D] = []
 
 
@@ -40,6 +41,7 @@ func _ready() -> void:
 	_deck = _find(self, "Deck")
 	if _deck != null:
 		_deck_rest = _deck.transform.basis
+		_deck_home = _in_board(_deck)
 	_wheel_list = _wheels(self)
 
 
@@ -57,6 +59,24 @@ func _process(delta: float) -> void:
 	var turn := speed / maxf(wheel_radius, 0.005) * delta
 	for n in _wheel_list:
 		n.rotate_object_local(Vector3.RIGHT, -turn)
+
+
+## Moves a point on the level deck to where the tilted deck has it, in the space the board
+## stands in.
+func deck_shift() -> Transform3D:
+	if _deck == null:
+		return transform
+	return transform * _in_board(_deck) * _deck_home.affine_inverse()
+
+
+func _in_board(node: Node3D) -> Transform3D:
+	var out := Transform3D.IDENTITY
+	var n: Node = node
+	while n != self:
+		if n is Node3D:
+			out = (n as Node3D).transform * out
+		n = n.get_parent()
+	return out
 
 
 static func _find(node: Node, wanted: String) -> Node3D:

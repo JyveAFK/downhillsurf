@@ -187,7 +187,8 @@ func end_drag(amount: Vector2) -> void:
 func _ending(delta: float) -> void:
 	# How close in the end orbit is set: 0 at the usual framing, 1 at head and shoulders.
 	var near_t := 1.0 - smoothstep(1.2, 3.6, end_distance)
-	var head := rider.body_position() + Vector3(0, end_head_height - 1.24, 0)
+	var face := maxf(end_head_height, rider.face_height())
+	var head := rider.body_position() + Vector3(0, face - 1.24, 0)
 	var pivot := (rider.body_position() + Vector3(0, 0.15, 0)).lerp(head, near_t)
 	var fwd := rider.course.forward(rider.s)
 	if not _end_on:

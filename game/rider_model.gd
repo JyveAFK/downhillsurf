@@ -9,8 +9,11 @@ extends Node3D
 ##
 ## Make it your own: add your character as a child of the RiderModel node (the built-in
 ## blocky figure only appears while the node has no children of its own). If your character
-## has an AnimationPlayer anywhere inside it, these animations are used (any that are missing
-## are simply skipped; names are matched without caring about case or a "Library/" prefix):
+## has a humanoid skeleton (Mixamo's, for one) and none of the animations below, its bones are
+## posed from code (rigged_rider.gd), whichever way it faces, and nothing more is needed. If it
+## has an AnimationPlayer with any of these animations, those are used instead (any that are
+## missing are simply skipped; names are matched without caring about case or a "Library/"
+## prefix):
 ##
 ##   Loops (set them to loop, or they are set to loop for you):
 ##     ride_idle   standing on the board, knees soft, arms relaxed
@@ -49,11 +52,19 @@ var off := false
 var off_time := 0.0
 ## True after the finish: stepping off is the end of the ride (celebrate).
 var ending := false
+## Moves a point on the level deck to where the tilted deck has it, in this node's space (so
+## a rigged character's feet stay on it).
+var deck := Transform3D.IDENTITY
 ## Seconds after stepping off when the rider sits down.
 @export var sit_after := 2.2
 ## At the end, the rider waves this long before settling (and sits later).
 @export var celebrate_time := 4.0
 
+## The names of the animations above.
+const CLIPS := ["ride_idle", "lean_left", "lean_right", "tuck", "brake", "push", "stand_idle",
+	"sit_idle", "step_off", "sit_down", "hop_on", "celebrate"]
+
+var _rig: RiggedRider
 var _anim: AnimationPlayer
 var _tree: AnimationTree
 var _names := {}
@@ -78,6 +89,12 @@ func _ready() -> void:
 		_anim = _find_player(self)
 		if _anim != null:
 			_build_tree()
+		else:
+			_rig = RiggedRider.make(self)
+			if _rig != null:
+				# Whatever else it plays (a bare T-pose, say) would fight over the bones.
+				for mixer: AnimationMixer in find_children("*", "AnimationMixer", true, false):
+					mixer.active = false
 
 
 func _process(delta: float) -> void:
@@ -89,11 +106,13 @@ func _process(delta: float) -> void:
 
 
 ## Called every frame with the inputs above set. Override it to drive your own model.
-func _pose(_delta: float) -> void:
+func _pose(delta: float) -> void:
 	if _body != null:
 		_pose_placeholder()
 	elif _tree != null:
 		_pose_tree()
+	elif _rig != null:
+		_rig.update(self, delta, deck)
 
 
 ## A friend's colour, to tell riders apart: the built-in figure's shirt. A model of your own
@@ -103,11 +122,20 @@ func tint(c: Color) -> void:
 		(part.material_override as ShaderMaterial).set_shader_parameter("albedo", c)
 
 
+## How high a rigged character's face is above their feet, for the camera (0 = not known).
+func face_height() -> float:
+	return _rig.head_height() + 0.08 if _rig != null else 0.0
+
+
 # --- Animations ---------------------------------------------------------------------------
 
+## The first AnimationPlayer with an animation we know. (A character sent without any still
+## has a player, holding only its resting pose.)
 func _find_player(n: Node) -> AnimationPlayer:
 	if n is AnimationPlayer:
-		return n
+		for full: String in (n as AnimationPlayer).get_animation_list():
+			if _short(full) in CLIPS:
+				return n
 	for c in n.get_children():
 		var p := _find_player(c)
 		if p != null:
@@ -115,10 +143,13 @@ func _find_player(n: Node) -> AnimationPlayer:
 	return null
 
 
+static func _short(full: String) -> String:
+	return full.get_slice("/", full.get_slice_count("/") - 1).to_lower()
+
+
 func _build_tree() -> void:
 	for full: String in _anim.get_animation_list():
-		var short := full.get_slice("/", full.get_slice_count("/") - 1).to_lower()
-		_names[short] = full
+		_names[_short(full)] = full
 	for loop: String in ["ride_idle", "lean_left", "lean_right", "tuck", "brake", "push", "stand_idle", "sit_idle"]:
 		if _names.has(loop):
 			_anim.get_animation(_names[loop]).loop_mode = Animation.LOOP_LINEAR
