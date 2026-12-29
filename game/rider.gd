@@ -125,6 +125,7 @@ var _main: Course
 var _stopped_for := 0.0
 var _lean_node: Node3D
 var _model: RiderModel
+var _blob: BlobShadow
 var _board: Node3D
 var _wind := 0.0
 
@@ -413,9 +414,11 @@ func _place() -> void:
 			ground = clampf(field.height_at(spot.x, spot.z) - global_position.y, -0.6, 0.4)
 		_model.position = Vector3(side * 1.0, ground, 0.4)
 		_model.rotation = Vector3(0.0, PI - side * 0.7, 0.0)
+		_blob.position = _model.position + Vector3(0.0, 0.04, 0.0)
 	else:
 		_model.position = Vector3(0.0, DECK_HEIGHT, 0.0)
 		_model.rotation = Vector3.ZERO
+		_blob.position = Vector3(sin(lean) * 0.35, 0.0, 0.05) # under them as they lean
 	_model.lean = lean / max_lean
 	_model.speed = speed
 	_model.tuck = 1.0 if tucked else 0.0
@@ -456,6 +459,8 @@ func _build_model(props: PropSet) -> void:
 		_board = holder
 	# The board stays level on the road (only its deck tilts); the rider leans.
 	add_child(_board)
+	_blob = BlobShadow.create(Vector2(1.0, 1.7))
+	add_child(_blob)
 	_sprays.clear()
 	for x: float in [-0.13, 0.13]:
 		var sp := OffroadSpray.new()

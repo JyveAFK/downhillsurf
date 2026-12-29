@@ -1,6 +1,10 @@
 // Anime-style lighting shared by the world's materials: a soft two-step light/shadow edge,
 // shadows left to the (bluish) sky light, and a thin warm rim towards the sun.
 // Include after declaring `shader_type spatial;`.
+// It brings in source_light() and scene_colour(), which keep colours the same on the web's
+// renderer: put the first round every source_color uniform or texture, the second round ALBEDO
+// and EMISSION. On the desktop they change nothing.
+#include "res://addons/noise_terrain/shaders/colour.gdshaderinc"
 
 uniform float toon_edge : hint_range(0.01, 0.5) = 0.12;
 uniform float toon_mid : hint_range(0.0, 1.0) = 0.35;

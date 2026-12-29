@@ -11,7 +11,8 @@ extends Node3D
 ## --time=morning|afternoon|magic|night|sunset, --tour=F,F@deg,... (stills, then quit),
 ## --props=res://my_props.tres (ride with that PropSet), --bends=twisty|flowing|long,
 ## --weather=clear|frosty|icy, --drift=F (autoplay holds the drift key at F, for testing),
-## --village=yes|no (whatever the seed says).
+## --village=yes|no (whatever the seed says), --web=yes|no (the web build's settings),
+## --quality=auto|N (stay on step N of Quality.LADDER).
 
 ## Use the choices below rather than the title screen's.
 @export var override_choices := false
@@ -45,6 +46,26 @@ extends Node3D
 ## Degrees left (-) or right (+) of straight down the course.
 @export_range(-180.0, 180.0) var sun_azimuth := -38.0
 
+@export_group("Web Build")
+## The web build's lighter settings. Auto: in a browser only. On: here too, to try them out.
+## (Read from the saved scene when the game starts, by the Quality autoload.)
+@export_enum("Auto", "On", "Off") var web_build := 0
+## The Detail a new player starts with in a computer's browser. Phones start on Phone.
+@export_enum("Low", "Medium", "High", "Phone") var web_detail := 0
+## How sharp the 3D picture starts, as a share of the screen's pixels across. Plants and clouds
+## start to match. Automatic quality moves on from here.
+@export_range(0.5, 1.0, 0.05) var web_start_sharpness := 0.8
+## Smooth the edges in a browser too, when there is time to spare (it costs a lot there).
+@export var web_smooth_edges := false
+## Start with distant trees as imposters: about half the triangles.
+@export var web_imposters := true
+@export_group("Automatic Quality")
+## The frame rate to hold, on the desktop as well. Speed comes before looks.
+@export_range(30.0, 144.0, 1.0) var target_fps := 60.0
+## The 3D picture never gets less sharp than this by itself.
+@export_range(0.3, 1.0, 0.05) var lowest_sharpness := 0.5
+@export_group("")
+
 ## Half the road's width for each path choice.
 const HALF_WIDTHS := [1.3, 2.4, 3.6]
 
@@ -72,6 +93,8 @@ var _daylight: Daylight
 var _lamps: StreetLights
 var _road: Road
 var _trees: TreeField
+var _scenery: Scenery
+var _clouds: Clouds
 var _surf_near := 0.0
 var _sea_coast: SeaCoast
 var _autoplay := false
@@ -200,11 +223,7 @@ func _ready() -> void:
 	_camera.end_distance = _endcam_arg if _endcam_arg > 0.0 else GameSettings.end_camera_distance
 	_camera.depth_blur = GameSettings.depth_blur_on()
 	if GameSettings.phone():
-		# Phone preset: lighter shadows, no multisampling, no glow.
-		($Sun as DirectionalLight3D).directional_shadow_max_distance = 60.0
-		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
-		($WorldEnvironment as WorldEnvironment).environment.glow_enabled = false
-		_camera.far = 15000.0
+		_camera.far = 15000.0 # (Quality sees to its shadows, edges and glow)
 	_hud = Hud.new()
 	add_child(_hud)
 	_hud.resume_requested.connect(_resume)
@@ -221,6 +240,7 @@ func _ready() -> void:
 	add_child(_birds)
 	_birds.gulls_passing.connect(func() -> void: _audio.gull_call())
 	GameSettings.changed.connect(_on_settings_changed)
+	Quality.changed.connect(_on_quality_changed)
 	await _build(run_seed)
 	if not _tour.is_empty():
 		await _run_tour()
@@ -297,6 +317,7 @@ func _build(p_seed: int) -> void:
 	# Cover the screen while the world is built, so it is never seen going together.
 	_hud.show_cover(true)
 	_world.visible = false
+	get_viewport().disable_3d = true # nothing to see yet: leave the time to the building
 	for c in _world.get_children():
 		c.queue_free()
 	await get_tree().process_frame
@@ -400,6 +421,7 @@ func _build(p_seed: int) -> void:
 	scenery.snow_line = snow_lines[weather]
 	_world.add_child(scenery)
 	scenery.build(course, field, land, road, props)
+	_scenery = scenery
 	_trees = scenery.tree_field
 	await _trees.show_imposters(GameSettings.tree_imposters)
 	_log("scenery placed")
@@ -444,6 +466,7 @@ func _build(p_seed: int) -> void:
 	var r := _sea_coast.rect
 	_param(_mats.water, "coast_rect", Vector4(r.position.x, r.position.y, r.size.x, r.size.y))
 	var clouds := Clouds.new()
+	_clouds = clouds
 	clouds.material = _mats.cloud
 	_world.add_child(clouds)
 	clouds.build(run_seed, Vector3(mid.x, 0.0, mid.z), Vector3(0, 0, -1), maxf(course.start_elevation - 430.0, 0.0) * 0.8)
@@ -464,12 +487,21 @@ func _build(p_seed: int) -> void:
 	_daylight.update(0.0)
 	_set_snowfall([0, 220, 650][weather])
 	_camera.snap()
+	_on_quality_changed()
+	get_viewport().disable_3d = false
+	_birds.setup(run_seed)
+	_hud.warm_dial(true)
+	# (With the world still hidden, so that each of these frames is a light one.)
+	await WarmUp.run(self, _camera, time_of_day >= GameSettings.TimeOfDay.MAGIC_HOUR, _progress, [_birds.material()])
+	_log("shaders ready")
 	_world.visible = true
 	# Let a couple of frames draw (and the camera settle) under the cover, then lift it.
 	for i in 3:
 		_camera.follow(0.1)
 		await get_tree().process_frame
+	_hud.warm_dial(false)
 	_hud.show_cover(false)
+	Quality.settle(1.5)
 	_built = _build_key()
 	_hud.hide_loading()
 	var icy := 0
@@ -708,6 +740,7 @@ func _process(delta: float) -> void:
 			_loop_on()
 			return
 	if state == State.RIDING:
+		Quality.watch()
 		var lean := clampf(stick_curve(Input.get_axis("lean_left", "lean_right")) + _hud.touch_lean + _hud.tilt_lean(), -1.0, 1.0)
 		var brake := Input.get_action_strength("brake") + _hud.touch_brake
 		var push := Input.get_action_strength("push") + _hud.touch_push
@@ -795,12 +828,12 @@ func _process(delta: float) -> void:
 	# No words during the ride (nothing to translate): the controls are on the title screen,
 	# and running onto the grass is felt (judder, spray, crunch) rather than read.
 	if _hud.debug_visible:
-		_hud.set_debug("seed %d   %.0f / %.0f m (%.0f%%)   %d:%02d\ntown: %s, %.0f m beyond true place (target %.0f), moved %d times%s\nmusic: %s\ntrees: %d, %s (F4)\nfps %d   %.2f million triangles   %d draws" % [
+		_hud.set_debug("seed %d   %.0f / %.0f m (%.0f%%)   %d:%02d\ntown: %s, %.0f m beyond true place (target %.0f), moved %d times%s\nmusic: %s\ntrees: %d, %s (F4)\nquality: %s\nfps %d   %.2f million triangles   %d draws" % [
 			run_seed, _rider.s, course.length, 100.0 * _rider.s / course.length,
 			int(_rider.ride_time / 60.0), int(_rider.ride_time) % 60,
 			"hidden" if town.hidden else "in view", town.extra, town.target_extra, town.moves,
 			"  (true place, locked)" if town.locked else "", _music.description, _trees.count(), "imposters" if _trees.imposters else "full models",
-			Engine.get_frames_per_second(), _drawn(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1.0e6,
+			Quality.describe(), Engine.get_frames_per_second(), _drawn(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1.0e6,
 			_drawn(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
 	else:
 		_hud.set_debug("")
@@ -816,6 +849,15 @@ static func _drawn(what: RenderingServer.RenderingInfo) -> int:
 func _on_settings_changed() -> void:
 	if state != State.LOADING and is_instance_valid(_trees) and _trees.imposters != GameSettings.tree_imposters:
 		_trees.show_imposters(GameSettings.tree_imposters)
+
+
+## Sun shadows, glow, how far plants are drawn and how many clouds, as Quality has them now.
+func _on_quality_changed() -> void:
+	Quality.apply_light($Sun, ($WorldEnvironment as WorldEnvironment).environment)
+	if is_instance_valid(_scenery):
+		_scenery.set_reach(Quality.reach())
+	if is_instance_valid(_clouds):
+		_clouds.set_share(Quality.clouds())
 
 
 ## Test stills: puts the rider at each run fraction (the town where the trick would have

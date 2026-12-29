@@ -27,6 +27,8 @@ const FAR_END := 4000.0
 var foliage_material: ShaderMaterial
 ## Are imposters on show now?
 var imposters := false
+## How far trees are drawn, times FAR_END (set_reach).
+var _reach := 1.0
 
 
 ## One tree model and all the trees that use it.
@@ -84,18 +86,31 @@ func show_imposters(on: bool) -> void:
 				_visible_to(mmi, SWAP + mmi.multimesh.get_aabb().size.length() * 0.5, 20.0)
 			for mmi in _plant(kind.card, kind.card_material, kind.trees, FAR_TILE):
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				_visible_to(mmi, FAR_END, 150.0)
+				_visible_far(mmi)
 		else:
 			for mmi in _plant(kind.mesh, material, kind.trees, FAR_TILE):
-				_visible_to(mmi, FAR_END, 150.0)
+				_visible_far(mmi)
 	imposters = on
 	_busy = false
+
+
+## Draw trees only this far, times the usual. Changes at once.
+func set_reach(share: float) -> void:
+	_reach = share
+	for c in get_children():
+		if c.has_meta("far"):
+			(c as MultiMeshInstance3D).visibility_range_end = FAR_END * share
 
 
 func _visible_to(mmi: MultiMeshInstance3D, distance: float, margin: float) -> void:
 	mmi.visibility_range_end = distance
 	mmi.visibility_range_end_margin = margin
 	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+
+
+func _visible_far(mmi: MultiMeshInstance3D) -> void:
+	mmi.set_meta("far", true)
+	_visible_to(mmi, FAR_END * _reach, 150.0)
 
 
 ## One MultiMesh for each tile that has trees in it.
@@ -198,10 +213,25 @@ func _bakeable(kind: Kind) -> Mesh:
 	plain.roughness = 1.0
 	plain.metallic_specular = 0.0
 	plain.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var mesh: Mesh = kind.mesh.duplicate()
+	var mesh: Mesh = _screen_colours(kind.mesh) if Quality.compatibility else kind.mesh.duplicate()
 	for i in mesh.get_surface_count():
 		mesh.surface_set_material(i, plain)
 	return mesh
+
+
+## On the web's renderer a standard material takes vertex colours for screen colours, where the
+## foliage shader takes them for light: turned into screen colours, both show the same.
+func _screen_colours(mesh: Mesh) -> Mesh:
+	var out := ArrayMesh.new()
+	for i in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(i)
+		if arrays[Mesh.ARRAY_COLOR] != null:
+			var colours: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			for k in colours.size():
+				colours[k] = colours[k].linear_to_srgb()
+			arrays[Mesh.ARRAY_COLOR] = colours
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return out
 
 
 ## Tells models apart by their shape, colours and materials.

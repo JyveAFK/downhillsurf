@@ -46,12 +46,15 @@ and how to add your own models is in [README.md](README.md).
 | `hud.gd` | Loading, pause, finish card, touch controls, speed dial |
 | `game_settings.gd`, `options_menu.gd` | Choices, saved options and controls; the options card |
 | `ui.gd`, `glyph.gd` | Shared card style; drawn icons |
+| `quality.gd` | The Quality autoload: automatic quality (its steps are `LADDER`), and the web build's settings, read from the Web Build group on Main |
+| `warm_up.gd` | Draws every material once behind the loading bar on the web's renderer |
+| `blob_shadow.gd` | The soft shadow under the rider when the sun casts none |
 | `speed_dial_3d.gd`, `speed_dial.gd` | The dial in use; the older flat one, still usable through a PropSet |
 
 ## The rest
 
-- `shaders/`: named by what they draw. `toon_light.gdshaderinc` is the shared lighting.
-- `addons/noise_terrain/`: NoisyTerrain's height recipe, and its tree imposter baker (`impostor/`), copied unchanged but for a later NoisyTerrain fix: `impostor_mips.gdshader`, used by the baker, makes the smaller copies of the pictures.
+- `shaders/`: named by what they draw. `toon_light.gdshaderinc` is the shared lighting. Colours go through `source_light()` and `scene_colour()` (`addons/noise_terrain/shaders/colour.gdshaderinc`), so that the web shows them as the desktop does.
+- `addons/noise_terrain/`: NoisyTerrain's height recipe, its `shaders/colour.gdshaderinc`, and its tree imposter baker (`impostor/`), copied unchanged but for a later NoisyTerrain fix: `impostor_mips.gdshader`, used by the baker, makes the smaller copies of the pictures.
 - `addons/model_override/`: swaps placeholders for your own models by id (the Models dock), copied
   unchanged from JyveAFK/ModelOverride, so fix things there.
 - `tools/`: `map.gd` draws a seed from above; `music_clip.gd` (with its scene) plays a seed's music.
@@ -62,9 +65,9 @@ and how to add your own models is in [README.md](README.md).
 toon shaders here, and has since changed its copies. To reuse parts:
 
 - **Menus:** `ui.gd`, `options_menu.gd` and `game_settings.gd`, with `game_settings.gd` as the
-  `GameSettings` autoload and the lean, brake and push actions in the input map.
+  `GameSettings` autoload (it asks the `Quality` autoload, `quality.gd`, for its defaults) and the lean, brake and push actions in the input map.
 - **Rider and board models:** both scripts and scenes, `shaders/toon.gdshader` and
-  `toon_light.gdshaderinc`, and the `[shader_globals]` from `project.godot`.
+  `toon_light.gdshaderinc`, the colour helper it includes, and the `[shader_globals]` from `project.godot`.
 - **Ride and camera:** `rider.gd` needs Course, Road and WorldField (it follows a road).
   `chase_camera.gd` needs Rider and WorldField.
 
@@ -77,6 +80,7 @@ toon shaders here, and has since changed its copies. To reuse parts:
 - **The ending:** `town.gd` (the place), `rider.gd` (stopping), `chase_camera.gd` (the orbit),
   `hud.gd` (the card).
 - **A new model slot:** `prop_set.gd`, then its id in `prop_models.gd` and `model_placeholders.cfg`.
+- **Speed, sharpness, the web build:** `quality.gd`, and the Web Build and Automatic Quality groups on Main.
 - **Distant trees:** `tree_field.gd` (`SWAP` is where imposters take over) and `shaders/tree_imposter.gdshaderinc`.
 - **A new option:** `game_settings.gd`, then `options_menu.gd`; for a title choice, `title.gd` and
   `main.gd`.

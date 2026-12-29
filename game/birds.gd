@@ -31,6 +31,11 @@ func setup(p_seed: int) -> void:
 		_dark = _bird_mesh(1.5, Color(0.12, 0.12, 0.15), Color(0.08, 0.08, 0.1))
 
 
+## What the flocks are drawn with (after setup), for WarmUp: none is there while loading.
+func material() -> Material:
+	return _mat
+
+
 ## `coastal` 0..1: how near the sea (gulls when near).
 func update(delta: float, rider_pos: Vector3, forward: Vector3, coastal: float) -> void:
 	_timer -= delta

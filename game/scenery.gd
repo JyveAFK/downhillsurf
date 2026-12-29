@@ -25,6 +25,8 @@ var forest := 1.0
 ## Draws the trees (conifers and broadleaf), as models or imposters. Main tells it to.
 var tree_field: TreeField
 
+var _ends := {} # MultiMeshInstance3D -> its usual visibility_range_end
+
 var _rng := RandomNumberGenerator.new()
 var _buckets := {} # [kind, variant, tile] -> Array of [Transform3D, tint]
 var _meshes := {} # kind -> Array[Mesh]
@@ -49,6 +51,13 @@ func build(p_course: Course, p_field: WorldField, p_land: Land, p_road: Road, p_
 	_place_roadside()
 	_place_rocks()
 	_flush()
+
+
+## Draw trees and plants only this far, times the usual. Changes at once.
+func set_reach(share: float) -> void:
+	for mmi: MultiMeshInstance3D in _ends:
+		mmi.visibility_range_end = float(_ends[mmi]) * share
+	tree_field.set_reach(share)
 
 
 func _load_meshes() -> void:
@@ -463,6 +472,7 @@ func _flush() -> void:
 				mmi.visibility_range_end = 4000.0
 		mmi.visibility_range_end_margin = 150.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		_ends[mmi] = mmi.visibility_range_end
 		add_child(mmi)
 	_buckets.clear()
 	print("[Scenery] ", counts, " cottages: ", _cottages.size())

@@ -1,6 +1,6 @@
 class_name OptionsMenu
 extends PanelContainer
-## The options card: volumes, controls, camera, speed blur, detail and fullscreen. Every
+## The options card: volumes, controls, camera, speed blur, detail, quality and fullscreen. Every
 ## change is applied and saved at once (GameSettings, user://settings.cfg).
 
 signal closed
@@ -30,6 +30,10 @@ func _ready() -> void:
 	left.add_theme_constant_override("separation", 10)
 	left.custom_minimum_size = Vector2(440, 0)
 	cols.add_child(left)
+	var middle := VBoxContainer.new()
+	middle.add_theme_constant_override("separation", 10)
+	middle.custom_minimum_size = Vector2(440, 0)
+	cols.add_child(middle)
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 8)
 	right.custom_minimum_size = Vector2(440, 0)
@@ -73,20 +77,6 @@ func _ready() -> void:
 		GameSettings.depth_blur = on
 		_changed())
 	left.add_child(dof)
-	left.add_child(Ui.row("Detail", Ui.options(GameSettings.DETAIL_NAMES, GameSettings.detail, func(i: int) -> void:
-		GameSettings.detail = i
-		_changed())))
-	left.add_child(Ui.row("Forest", Ui.options(GameSettings.FOREST_NAMES, GameSettings.forest, func(i: int) -> void:
-		GameSettings.forest = i
-		_changed())))
-	var imposters := CheckBox.new()
-	imposters.text = "Distant trees as imposters"
-	imposters.button_pressed = GameSettings.tree_imposters
-	imposters.tooltip_text = "Trees further off are flat pictures of the models, which are much lighter to draw. F4 switches it while riding."
-	imposters.toggled.connect(func(on: bool) -> void:
-		GameSettings.tree_imposters = on
-		_changed())
-	left.add_child(imposters)
 	var blur := CheckBox.new()
 	blur.text = "Speed blur"
 	blur.button_pressed = GameSettings.speed_blur
@@ -102,7 +92,37 @@ func _ready() -> void:
 			GameSettings.fullscreen = on
 			_changed())
 		left.add_child(fs)
-	left.add_child(Ui.text("Detail and Forest change the amount of trees on the next ride.\nPhone: fewer trees, no blur effects, shorter shadows.", 15))
+
+	middle.add_child(Ui.text("Drawing", 26))
+	middle.add_child(Ui.row("Detail", Ui.options(GameSettings.DETAIL_NAMES, GameSettings.detail, func(i: int) -> void:
+		GameSettings.detail = i
+		_changed())))
+	middle.add_child(Ui.row("Forest", Ui.options(GameSettings.FOREST_NAMES, GameSettings.forest, func(i: int) -> void:
+		GameSettings.forest = i
+		_changed())))
+	var imposters := CheckBox.new()
+	imposters.text = "Distant trees as imposters"
+	imposters.button_pressed = GameSettings.tree_imposters
+	imposters.tooltip_text = "Trees further off are flat pictures of the models, which are much lighter to draw. F4 switches it while riding."
+	imposters.toggled.connect(func(on: bool) -> void:
+		GameSettings.tree_imposters = on
+		_changed())
+	middle.add_child(imposters)
+	var auto := CheckBox.new()
+	auto.text = "Automatic quality"
+	auto.button_pressed = GameSettings.auto_quality
+	auto.tooltip_text = "Draws less when the ride gets slow, and more again when there is time to spare. Sharpness and Smooth edges stay as you set them, unless on Auto."
+	auto.toggled.connect(func(on: bool) -> void:
+		GameSettings.auto_quality = on
+		_changed())
+	middle.add_child(auto)
+	middle.add_child(Ui.row("Sharpness", Ui.options(GameSettings.SHARPNESS_NAMES, GameSettings.SHARPNESS_CHOICES.find(GameSettings.sharpness), func(i: int) -> void:
+		GameSettings.sharpness = GameSettings.SHARPNESS_CHOICES[i]
+		_changed())))
+	middle.add_child(Ui.row("Smooth edges", Ui.options(GameSettings.EDGES_NAMES, GameSettings.smooth_edges, func(i: int) -> void:
+		GameSettings.smooth_edges = i
+		_changed())))
+	middle.add_child(Ui.text("Detail and Forest change the amount of trees\non the next ride. Phone: fewer trees, no blur\neffects, shorter shadows.", 15))
 
 	right.add_child(Ui.text("Controls", 26))
 	right.add_child(Ui.text("Click one, then press the new key or pad button.", 15))

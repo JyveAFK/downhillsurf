@@ -13,6 +13,7 @@ boot_splash/fullsize=false
 
 [autoload]
 
+Quality="*res://game/quality.gd"
 GameSettings="*res://game/game_settings.gd"
 
 [display]

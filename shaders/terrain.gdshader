@@ -29,19 +29,19 @@ void fragment() {
 	float big = texture(patch_noise, world_pos.xz / 420.0).r;
 	float mid = texture(patch_noise, world_pos.xz / 61.0).r;
 	float fine = texture(patch_noise, world_pos.xz / 7.3).r;
-	vec3 c = mix(grass_deep, grass_light, smoothstep(0.3, 0.7, big * 0.7 + mid * 0.3));
+	vec3 c = mix(source_light(grass_deep), source_light(grass_light), smoothstep(0.3, 0.7, big * 0.7 + mid * 0.3));
 	c *= 0.9 + 0.2 * fine;
-	c = mix(c, flower_color, smoothstep(0.78, 0.86, fine * 0.6 + mid * 0.5) * 0.35 * (1.0 - COLOR.g));
-	c = mix(c, forest_floor, smoothstep(0.0, 0.7, COLOR.g));
+	c = mix(c, source_light(flower_color), smoothstep(0.78, 0.86, fine * 0.6 + mid * 0.5) * 0.35 * (1.0 - COLOR.g));
+	c = mix(c, source_light(forest_floor), smoothstep(0.0, 0.7, COLOR.g));
 	float steep = smoothstep(0.78, 0.6, world_normal.y);
 	float rock = max(steep, COLOR.r * smoothstep(0.9, 0.75, world_normal.y));
-	c = mix(c, rock_color * (0.85 + 0.3 * mid), clamp(rock, 0.0, 1.0));
-	c = mix(c, dirt_color * (0.9 + 0.15 * fine), COLOR.a * 0.85);
-	c = mix(c, sand_color, COLOR.b);
+	c = mix(c, source_light(rock_color) * (0.85 + 0.3 * mid), clamp(rock, 0.0, 1.0));
+	c = mix(c, source_light(dirt_color) * (0.9 + 0.15 * fine), COLOR.a * 0.85);
+	c = mix(c, source_light(sand_color), COLOR.b);
 	float snow = smoothstep(snow_line - 40.0, snow_line + 80.0, world_pos.y + (big - 0.5) * 140.0 + (fine - 0.5) * 20.0);
 	snow *= 1.0 - 0.75 * smoothstep(0.7, 0.45, world_normal.y);
-	c = mix(c, snow_color * (0.92 + 0.1 * mid), snow);
-	ALBEDO = c;
+	c = mix(c, source_light(snow_color) * (0.92 + 0.1 * mid), snow);
+	ALBEDO = scene_colour(c);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }

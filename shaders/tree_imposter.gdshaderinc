@@ -5,6 +5,7 @@
 // just as in foliage.gdshader, so it matches the model it takes over from.
 
 #include "res://addons/noise_terrain/impostor/tree_impostor.gdshaderinc"
+#include "res://addons/noise_terrain/shaders/colour.gdshaderinc"
 
 // The baked normals, which are stored as sRGB colours. Read as they are and decoded here (not
 // with source_color, as the addon's imp_normal() does): the Compatibility renderer hands a
@@ -78,7 +79,7 @@ void fragment() {
 	if ((t.a - 0.5) / max(fwidth(t.a), 0.0001) + 0.5 < 0.5) {
 		discard;
 	}
-	ALBEDO = t.rgb / max(t.a, 0.001) * tint;
+	ALBEDO = scene_colour(source_light(t.rgb / max(t.a, 0.001)) * tint);
 	vec4 b = baked_normal(cells.xy) * weights.x + baked_normal(cells.zw) * weights.y + baked_normal(cell2) * weights.z;
 	vec3 n = b.rgb / max(b.a, 0.001) * 2.0 - 1.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(turn_x * n.x + turn_y * n.y + turn_z * n.z, 0.0)).xyz);
