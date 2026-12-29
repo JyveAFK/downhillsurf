@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 
+#include "res://addons/noise_terrain/shaders/colour.gdshaderinc"
 // Birds in flight: the wings (|x| > the body) flap up and down; now and then a bird glides.
 // INSTANCE_CUSTOM.r = phase, .g = flap speed (beats a second), .b = how much it glides.
 uniform float flap = 0.55;
@@ -14,6 +15,6 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = COLOR.rgb;
+	ALBEDO = scene_colour(COLOR.rgb);
 	ROUGHNESS = 1.0;
 }

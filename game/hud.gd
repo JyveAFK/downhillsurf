@@ -377,7 +377,7 @@ func use_dial(scene: PackedScene) -> void:
 	_dial_view = SubViewport.new()
 	_dial_view.size = Vector2i(320, 320)
 	_dial_view.transparent_bg = true
-	_dial_view.msaa_3d = Viewport.MSAA_DISABLED if GameSettings.phone() else Viewport.MSAA_4X
+	_dial_view.msaa_3d = Viewport.MSAA_DISABLED if GameSettings.phone() or Quality.light else Viewport.MSAA_4X
 	_dial_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_dial_env = Environment.new()
 	_dial_env.background_mode = Environment.BG_CLEAR_COLOR
@@ -415,10 +415,19 @@ func _dial_layer(n: Node) -> void:
 		_dial_layer(c)
 
 
+## While loading, draws the 3D dial out of sight, so that its shaders are made before the ride.
+func warm_dial(on: bool) -> void:
+	if _dial_view == null or _dial_box.visible:
+		return
+	if on:
+		_place_dial(true)
+	_dial_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+
+
 ## Turns the 3D dial with the view, so the sun moves across it as you ride round bends, and
 ## gives it the world's current sky light.
-func _place_dial() -> void:
-	if _dial_cam == null or not _dial_box.visible:
+func _place_dial(hidden := false) -> void:
+	if _dial_cam == null or not (_dial_box.visible or hidden):
 		return
 	var view := get_viewport().get_camera_3d()
 	if view == null:

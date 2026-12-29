@@ -34,6 +34,12 @@ func build(p_seed: int, centre: Vector3, forward_dir: Vector3, base := 0.0) -> v
 		add_child(mi)
 
 
+## Draw only this share of the clouds (0..1), left out evenly.
+func set_share(share: float) -> void:
+	for i in get_child_count():
+		(get_child(i) as Node3D).visible = fposmod(i * 0.618034, 1.0) < share
+
+
 ## One cloud, about 1 unit across with its flat base at y = 0. `tall` builds a towering one.
 func _cloud_mesh(rng: RandomNumberGenerator, tall: bool) -> ArrayMesh:
 	var st := SurfaceTool.new()

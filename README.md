@@ -493,17 +493,41 @@ each side of the opening.
 
 Made on Forward+ (desktop). Everything also runs on the Compatibility renderer used for
 web and many phones (`godot --rendering-method gl_compatibility --path .`), with no
-features removed: no compute shaders, compositor effects or 3D textures. When a web build
+features removed but the sun's real shadows: no compute shaders, compositor effects or 3D textures. When a web build
 has no threads, the world is built on the main thread a few milliseconds per frame instead
 (a slower loading bar, same world). Detail has a *Phone* preset (fewer trees and
 grass, short shadows, no MSAA, glow or speed and depth blur, a nearer far plane); a phone or
-mobile browser starts on it the first time. For more, lower `grass_density` and
+mobile browser starts on it the first time, a computer's browser on *Low*. For more, lower `grass_density` and
 `tree_density` on a PropSet. No export presets are included yet.
+
+**Automatic quality** (`game/quality.gd`, on unless switched off in Options) holds
+`target_fps` (60, on Main) on the desktop and the web alike, speed before looks. When a second
+of riding is too slow it steps down, several steps at once when far off: a less sharp 3D
+picture (never below `lowest_sharpness`), no smoothed edges, shorter and then no sun shadows,
+trees and plants drawn less far, fewer clouds. After 8 seconds of steady frames it tries a
+better step, and waits longer each time that turns out too much. If drawing less doesn't help
+at all (a browser saving power at 30 fps), it puts the looks back. Sharpness and Smooth edges in
+Options stay as the player sets them. F3 shows the step it is on.
+
+**The Web Build group on Main** has what a browser starts with: `web_build` (Auto = only in a
+browser, On = here too, to try it in the editor, Off), `web_detail`, `web_start_sharpness`,
+`web_smooth_edges` and `web_imposters`. Players from before these settings get them once.
+
+**Colours.** The web's renderer does its sums on screen colours and adds a sun with shadows on
+top of the finished picture, which washed everything out. So there the sun casts no real
+shadows, a soft one lies under the rider instead (`game/blob_shadow.gd`), and the shaders turn
+colours into light and back (`source_light()`, `scene_colour()`). Do the same in shaders of
+your own; standard materials need nothing.
+
+**No freezes.** That renderer also makes each shader the first time it is drawn, so every
+material is drawn once behind the loading bar (`game/warm_up.gd`). How long each part of the
+loading took is printed in the browser's console.
 
 ## Testing
 
 Command-line options (after `--`): `--mountain=alpine`, `--bends=twisty|flowing|long`,
-`--weather=clear|frosty|icy`, `--imposters=yes|no`, `--forest=normal|thick`, `--drift=F` (autoplay holds the drift key), `--seed=N`, `--props=res://my_props.tres` (ride with that
+`--weather=clear|frosty|icy`, `--imposters=yes|no`, `--forest=normal|thick`, `--web=yes|no` (the web build's settings),
+`--quality=auto|N` (stay on step N of the automatic quality), `--drift=F` (autoplay holds the drift key), `--seed=N`, `--props=res://my_props.tres` (ride with that
 PropSet), `--autoplay` (ride hands-off with no menu),
 `--fast=K` (K times speed), `--quit-on-finish`, `--tour=0.1,0.5,0.9` with `--shots=DIR`
 (save stills at those points of the run and quit), `--wide` / `--very-close` (start with

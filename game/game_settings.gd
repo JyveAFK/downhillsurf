@@ -13,6 +13,7 @@ enum TimeOfDay { MORNING, AFTERNOON, MAGIC_HOUR, NIGHT, SUNSET_RIDE }
 enum Detail { LOW, MEDIUM, HIGH, PHONE }
 enum Forest { NORMAL, THICK }
 enum Touch { AUTO, ON, OFF }
+enum Edges { AUTO, ON, OFF }
 
 const MOUNTAIN_NAMES := ["Towering", "Long", "Steep", "Alpine"]
 const BENDS_NAMES := ["Twisty", "Flowing", "Long runs"]
@@ -26,6 +27,10 @@ const DETAIL_NAMES := ["Low", "Medium", "High", "Phone"]
 const FOREST_NAMES := ["Normal", "Twice the trees"]
 ## How many trees, times the usual, for each Forest.
 const FOREST_AMOUNT := [1.0, 2.0]
+const EDGES_NAMES := ["Auto", "On", "Off"]
+## Choices for Sharpness, in percent (0 = automatic).
+const SHARPNESS_CHOICES := [0, 100, 85, 70, 50]
+const SHARPNESS_NAMES := ["Auto", "100%", "85%", "70%", "50%"]
 const TOUCH_NAMES := ["Auto (touch screens)", "Always on", "Off"]
 ## Actions the player can rebind, with their names on the options screen.
 const ACTIONS := {
@@ -36,7 +41,7 @@ const BUSES := ["Music", "Wind", "Surf"]
 const PATH := "user://settings.cfg"
 ## Bumped when a default changes that saved settings should pick up once: a file saved by an
 ## older version gets the new defaults for those (see load_settings), then keeps your changes.
-const SETTINGS_VERSION := 3
+const SETTINGS_VERSION := 4
 const INSTRUMENT_NAMES := ["Felt piano", "Electric piano", "Soft marimba", "Breathy flute", "Music box"]
 
 # --- Kept between sessions ---
@@ -54,6 +59,12 @@ var tree_imposters := false
 ## How many trees stand on the hills. Changes on the next ride.
 var forest: int = Forest.NORMAL
 var fullscreen := false
+## Lets Quality draw less when the frame rate drops, and more again when there is time to spare.
+var auto_quality := true
+## Percent of the screen's pixels across that the 3D world is drawn at, or 0: Quality picks.
+var sharpness := 0
+## Multisampling. Auto: Quality picks.
+var smooth_edges: int = Edges.AUTO
 ## On-screen touch controls: Auto shows them only on a touch screen (phone, tablet, or a
 ## phone or tablet's browser), never on a plain desktop.
 var touch_controls: int = Touch.AUTO
@@ -96,12 +107,20 @@ func _ready() -> void:
 	for a in ACTIONS:
 		_default_events[a] = InputMap.action_get_events(a).duplicate()
 	_make_buses()
-	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
-		detail = Detail.PHONE # a phone's first run starts light (saved settings win)
+	_start_light()
 	load_settings()
 	# Every launch starts on a fresh seed: the date and time, MMDDHHmm (local time).
 	ride_seed = launch_seed()
 	apply()
+
+
+## A phone's or a web build's first run starts with less to draw (saved settings win).
+func _start_light() -> void:
+	if Quality.light:
+		detail = Quality.web_detail
+		tree_imposters = Quality.web_imposters
+	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
+		detail = Detail.PHONE
 
 
 ## The seed for a fresh launch: today's month, day, hour and minute, as MMDDHHmm.
@@ -146,6 +165,7 @@ func apply() -> void:
 		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 		if DisplayServer.window_get_mode() != want:
 			DisplayServer.window_set_mode(want)
+	Quality.refresh()
 	changed.emit()
 
 
@@ -165,6 +185,9 @@ func save_settings() -> void:
 	cf.set_value("view", "tree_imposters", tree_imposters)
 	cf.set_value("view", "forest", forest)
 	cf.set_value("view", "fullscreen", fullscreen)
+	cf.set_value("view", "auto_quality", auto_quality)
+	cf.set_value("view", "sharpness", sharpness)
+	cf.set_value("view", "smooth_edges", smooth_edges)
 	cf.set_value("ride", "seed", ride_seed)
 	cf.set_value("ride", "mountain", mountain)
 	cf.set_value("ride", "path_width", path_width)
@@ -192,6 +215,11 @@ func load_settings() -> void:
 	tree_imposters = bool(cf.get_value("view", "tree_imposters", tree_imposters))
 	forest = clampi(int(cf.get_value("view", "forest", forest)), 0, FOREST_NAMES.size() - 1)
 	fullscreen = bool(cf.get_value("view", "fullscreen", fullscreen))
+	auto_quality = bool(cf.get_value("view", "auto_quality", auto_quality))
+	sharpness = int(cf.get_value("view", "sharpness", sharpness))
+	if not sharpness in SHARPNESS_CHOICES:
+		sharpness = 0
+	smooth_edges = clampi(int(cf.get_value("view", "smooth_edges", smooth_edges)), 0, EDGES_NAMES.size() - 1)
 	ride_seed = int(cf.get_value("ride", "seed", ride_seed))
 	mountain = int(cf.get_value("ride", "mountain", mountain))
 	path_width = int(cf.get_value("ride", "path_width", path_width))
@@ -207,6 +235,8 @@ func load_settings() -> void:
 		path_width = PathWidth.MEDIUM
 	if int(cf.get_value("meta", "version", 1)) < 3:
 		music_instrument = -1 # each seed now picks its own instrument
+	if int(cf.get_value("meta", "version", 1)) < 4:
+		_start_light() # web builds now start with less to draw
 	for a in ACTIONS:
 		var events = cf.get_value("controls", a, null) if cf.has_section_key("controls", a) else null
 		if events is Array and not events.is_empty():

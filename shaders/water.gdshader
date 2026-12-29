@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode specular_disabled;
 
+#include "res://addons/noise_terrain/shaders/colour.gdshaderinc"
 // The sea: deep, bright blue looking down, pale sky blue at a glancing angle, a shining
 // sun path, turquoise shallows, and soft white foam lines rolling in to break on the shore.
 uniform vec3 deep : source_color = vec3(0.02, 0.26, 0.64);
@@ -57,13 +58,13 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(nrm, 0.0)).xyz);
 	float facing = clamp(dot(normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz), vec3(0.0, 1.0, 0.0)), 0.0, 1.0);
 	float big = texture(patch_noise, uv / 900.0).r;
-	vec3 c = mix(deep, shallow, big * 0.5);
+	vec3 c = mix(source_light(deep), source_light(shallow), big * 0.5);
 
 	// Shallows and surf near the shore.
 	float d = shore_distance(uv);
 	float near = 1.0 - smoothstep(0.0, 70.0, d);
-	c = mix(c, turquoise, near * 0.6);
-	c = mix(horizon, c, smoothstep(0.0, 0.35, facing));
+	c = mix(c, source_light(turquoise), near * 0.6);
+	c = mix(source_light(horizon), c, smoothstep(0.0, 0.35, facing));
 	float wobble = texture(patch_noise, uv / 70.0).r;
 	float f = fract(d / wave_spacing + TIME * wave_speed + wobble * 0.8);
 	// A sharp front facing the shore with a soft trail behind it, broken up along its length.
@@ -73,7 +74,7 @@ void fragment() {
 	// A ring of white water where the waves break on the sand.
 	float rim = 1.0 - smoothstep(0.6, 3.0 + 3.0 * wobble + 1.5 * sin(TIME * 0.7 + uv.x * 0.05), d);
 	float foam = clamp(max(crest * 0.9, rim * 0.95), 0.0, 1.0);
-	ALBEDO = mix(c, foam_color, foam);
+	ALBEDO = scene_colour(mix(c, source_light(foam_color), foam));
 	// Foam is matt; the water shines.
 	ROUGHNESS = mix(0.3, 1.0, foam);
 }

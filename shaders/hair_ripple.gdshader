@@ -65,9 +65,10 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 tex = texture(albedo_texture, UV) * albedo;
+	vec4 tex = texture(albedo_texture, UV);
+	tex = vec4(source_light(tex.rgb) * source_light(albedo.rgb), tex.a * albedo.a);
 	vec3 tint = mix(vec3(1.0), COLOR.rgb, vertex_color_tint);
-	ALBEDO = tex.rgb * tint * (1.0 - 0.7 * tunnel_dark * darken_in_tunnel);
+	ALBEDO = scene_colour(tex.rgb * tint * (1.0 - 0.7 * tunnel_dark * darken_in_tunnel));
 	if (alpha_scissor > 0.0) {
 		ALPHA = tex.a;
 		ALPHA_SCISSOR_THRESHOLD = alpha_scissor;

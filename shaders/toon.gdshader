@@ -12,17 +12,19 @@ global uniform float tunnel_dark;
 global uniform float night_lights;
 
 void fragment() {
-	ALBEDO = albedo * COLOR.rgb * (1.0 - 0.7 * tunnel_dark * darken_in_tunnel);
-	EMISSION = emission;
+	vec3 c = source_light(albedo) * COLOR.rgb * (1.0 - 0.7 * tunnel_dark * darken_in_tunnel);
+	vec3 glow = source_light(emission);
 	if (night_lights > 0.0 && COLOR.a > 0.3 && COLOR.a < 0.7) {
 		vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 		vec3 cell = floor(wp / 2.2);
 		float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 		float on = step(0.3, h) * smoothstep(0.0, 0.6, night_lights);
 		vec3 warm = mix(vec3(1.0, 0.72, 0.38), vec3(1.0, 0.85, 0.6), h);
-		EMISSION += warm * on * 1.6;
-		ALBEDO = mix(ALBEDO, warm * 0.6, on);
+		glow += warm * on * 1.6;
+		c = mix(c, warm * 0.6, on);
 	}
+	ALBEDO = scene_colour(c);
+	EMISSION = scene_colour(glow);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }

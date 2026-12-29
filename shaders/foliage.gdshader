@@ -19,7 +19,7 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = albedo * COLOR.rgb;
+	ALBEDO = scene_colour(source_light(albedo) * COLOR.rgb);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	BACKLIGHT = vec3(0.25, 0.3, 0.1);

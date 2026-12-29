@@ -28,6 +28,7 @@ const TILES := 20 ## How many tiles long the ridge is (centred on the rider).
 var _scroll: Node3D
 var _camera: Camera3D
 var _daylight: Daylight
+var _clouds: Clouds
 var _model: RiderModel
 var _board: Node3D
 var _road_mat: ShaderMaterial
@@ -112,6 +113,9 @@ func _ready() -> void:
 		_model = RiderModel.new()
 		_model.add_child(m)
 	_model.position = Vector3(0, Rider.DECK_HEIGHT, 0)
+	var blob := BlobShadow.create(Vector2(1.0, 1.7))
+	blob.position = Vector3(0, 0.02, 0.05)
+	add_child(blob)
 	add_child(_model)
 	# The ride's off-road spray, drawn here out of sight under the road so its shader is
 	# compiled before the ride (no hitch the first time you run onto the grass).
@@ -137,9 +141,17 @@ func _ready() -> void:
 	_daylight.sky = env.sky.sky_material as ShaderMaterial if env.sky != null else null
 	_daylight.clouds = cloud_mat
 	_daylight.water = water
+	_clouds = clouds
+	Quality.changed.connect(_on_quality_changed)
+	_on_quality_changed()
 	set_time(GameSettings.time_of_day)
 	set_path(GameSettings.path_width)
 	RenderingServer.global_shader_parameter_set("tunnel_dark", 0.0)
+
+
+func _on_quality_changed() -> void:
+	Quality.apply_light(_daylight.sun, _daylight.env)
+	_clouds.set_share(Quality.clouds())
 
 
 ## Follow the time of day picked on the menu.
@@ -158,6 +170,8 @@ func set_path(p: int) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if _t > 2.0: # (once its shaders are made)
+		Quality.watch(false)
 	# Roll: the world slides back under the rider and wraps a tile at a time.
 	_shift = fmod(_shift + roll_speed * delta, TILE)
 	_scroll.position.z = _shift
