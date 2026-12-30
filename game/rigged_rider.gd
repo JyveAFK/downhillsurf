@@ -314,9 +314,12 @@ func _reach(first: String, second: String, end: String, to: Vector3, way: Vector
 	var out := (way - along * way.dot(along)).normalized()
 	var middle := from + along * d + out * sqrt(maxf(a * a - d * d, 0.0))
 	to = from + along * l
+	# Both bones turn about the joint's own hinge. (Not by `way`: a thigh folded up past it, as in
+	# a tuck, would flip half a turn about its length and flatten the seat.)
+	var hinge := along.cross(out)
 	var rest_middle := _rest[_at[second]].origin
-	_turn(_at[first], _frame(middle - from, way) * _frame(rest_middle - _rest[_at[first]].origin, rest_way).inverse())
-	_turn(_at[second], _frame(to - middle, way) * _frame(_rest[_at[end]].origin - rest_middle, rest_way).inverse())
+	_turn(_at[first], _frame(middle - from, hinge.cross(middle - from)) * _frame(rest_middle - _rest[_at[first]].origin, rest_way).inverse())
+	_turn(_at[second], _frame(to - middle, hinge.cross(to - middle)) * _frame(_rest[_at[end]].origin - rest_middle, rest_way).inverse())
 
 
 ## Turns a bone by this much from how it is at rest, in the skeleton (parents first).
