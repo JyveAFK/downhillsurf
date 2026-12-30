@@ -415,9 +415,11 @@ one material, a ShaderMaterial with `shaders/hair_ripple.gdshader` suits the who
 your texture goes in `albedo_texture`. Turn `flip_weight` on until the mesh has the hair
 weights painted (see Hair), or all of it sways in the wind.
 
-If most of the character is missing in the editor, with thin slivers stretched to the ground
-between the feet, the file's vertices have no bone weights: Godot puts each one at the origin.
-Weight the mesh to the skeleton again and export it once more.
+If most of the character is missing, with thin slivers stretched to the ground between the feet,
+its bone weights are lost or not read properly. One FBX did this in Godot 4.8 on a real graphics
+card although its weights were fine, and the same model as a `.glb` worked: metres, no more than
+4 bones for each vertex (*Limit Total* in Blender's Weights menu) and no animations. So prefer
+`.glb`.
 
 **Animations of your own** are used instead as soon as the character has one or more with these
 names. They are blended for you (any missing one is skipped):
