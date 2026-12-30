@@ -406,10 +406,7 @@ func _place() -> void:
 		# Standing on the ground beside the board (it may be a little lower or higher),
 		# looking back up the road.
 		var side := signf(lateral) if lateral != 0.0 else 1.0
-		var ground := 0.0
-		if field != null:
-			var spot := global_transform * Vector3(side * 1.0, 0.0, 0.4)
-			ground = clampf(field.height_at(spot.x, spot.z) - global_position.y, -0.6, 0.4)
+		var ground := _ground_at(Vector3(side * 1.0, 0.0, 0.4), f)
 		_model.position = Vector3(side * 1.0, ground, 0.4)
 		_model.rotation = Vector3(0.0, PI - side * 0.7, 0.0)
 		_blob.position = _model.position + Vector3(0.0, 0.04, 0.0)
@@ -432,6 +429,21 @@ func _place() -> void:
 	_model.off = mode == Mode.OFF
 	_model.ending = has_arrived
 	_model.off_time = off_time
+
+
+## How far the ground is above (or below) `spot`, a place beside the board in its own space.
+## `f` is the road's frame here.
+func _ground_at(spot: Vector3, f: Transform3D) -> float:
+	var at := global_transform * spot
+	var from_road := at - f.origin
+	var out := absf(from_road.dot(f.basis.x)) - (course.half_width + 0.35)
+	# The road's own surface, then its sloping edge.
+	var ground := -from_road.dot(f.basis.y) - Road.VERGE_DROP * clampf(out / Road.VERGE_WIDTH, 0.0, 1.0)
+	# The hills count only past the asphalt, and not on the seafront: the road there is not cut
+	# into the WorldField, which has the lower land under it.
+	if out > 0.0 and field != null and not coasting:
+		ground = maxf(ground, field.height_at(at.x, at.z) - at.y)
+	return clampf(ground, -0.6, 0.4)
 
 
 ## The riding wind, for hair (shaders/hair_ripple.gdshader) and anything else that wants it:
