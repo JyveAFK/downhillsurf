@@ -285,7 +285,7 @@ hidden, and how often it has moved.
 
 ### Tree imposters
 
-Options, *Distant trees as imposters* (or F4 while riding; off to start with) draws the hill trees
+Options, *Distant trees as imposters* (or F4 while riding; on to start with) draws the hill trees
 beyond 150 m as flat cards of four triangles instead of full models (`game/tree_field.gd`). Each card
 shows the tree from the nearest of 64 baked views, with its normals, so the anime light, dusk and
 moonlight fall on it as on the model. F3 shows the triangles drawn, to compare. *Forest* in Options
