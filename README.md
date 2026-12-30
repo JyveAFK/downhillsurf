@@ -407,10 +407,17 @@ size, and the feet stay on the tilting deck. Each pose is a small function there
 all side by side by running `tools/rider_poses.tscn`.
 
 To keep your character off GitHub, make `user_models/scenes/ride/rider.tscn`: a Node3D with
-`rider_model.gd` on it and your model (`.fbx` or `.glb`) as its child. The game finds it by that
-name. With one mesh and one material, a ShaderMaterial with `shaders/hair_ripple.gdshader` suits
-the whole character: your texture goes in `albedo_texture`. Turn `flip_weight` on until the mesh
-has the hair weights painted (see Hair), or all of it sways in the wind.
+`rider_model.gd` on it and your model (`.fbx` or `.glb`) as its child. The game finds it by
+that name. Put your material in the RiderModel's `material`: it goes on every mesh, so you can
+swap the model for another and keep it. (Changing the model's own nodes with Editable Children
+works too, but the scene then holds on to the old model's names and bones.) With one mesh and
+one material, a ShaderMaterial with `shaders/hair_ripple.gdshader` suits the whole character:
+your texture goes in `albedo_texture`. Turn `flip_weight` on until the mesh has the hair
+weights painted (see Hair), or all of it sways in the wind.
+
+If most of the character is missing in the editor, with thin slivers stretched to the ground
+between the feet, the file's vertices have no bone weights: Godot puts each one at the origin.
+Weight the mesh to the skeleton again and export it once more.
 
 **Animations of your own** are used instead as soon as the character has one or more with these
 names. They are blended for you (any missing one is skipped):
