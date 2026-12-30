@@ -41,7 +41,7 @@ const BUSES := ["Music", "Wind", "Surf"]
 const PATH := "user://settings.cfg"
 ## Bumped when a default changes that saved settings should pick up once: a file saved by an
 ## older version gets the new defaults for those (see load_settings), then keeps your changes.
-const SETTINGS_VERSION := 4
+const SETTINGS_VERSION := 5
 const INSTRUMENT_NAMES := ["Felt piano", "Electric piano", "Soft marimba", "Breathy flute", "Music box"]
 
 # --- Kept between sessions ---
@@ -55,7 +55,7 @@ var depth_blur := true
 var speed_blur := false
 var detail: int = Detail.MEDIUM
 ## Distant trees as imposters (see TreeField) instead of full models. Changes at once.
-var tree_imposters := false
+var tree_imposters := true
 ## How many trees stand on the hills. Changes on the next ride.
 var forest: int = Forest.NORMAL
 var fullscreen := false
@@ -237,6 +237,8 @@ func load_settings() -> void:
 		music_instrument = -1 # each seed now picks its own instrument
 	if int(cf.get_value("meta", "version", 1)) < 4:
 		_start_light() # web builds now start with less to draw
+	if int(cf.get_value("meta", "version", 1)) < 5 and not Quality.light:
+		tree_imposters = true # faster on the desktop too (web builds had their own default already)
 	for a in ACTIONS:
 		var events = cf.get_value("controls", a, null) if cf.has_section_key("controls", a) else null
 		if events is Array and not events.is_empty():
