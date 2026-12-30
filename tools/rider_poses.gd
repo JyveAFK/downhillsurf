@@ -11,6 +11,8 @@ const POSES := [
 	["lean right", {"lean": 1.0}, -1.0],
 	["brake", {"brake": 1.0}, -1.0],
 	["tuck", {"tuck": 1.0}, -1.0],
+	["tuck, lean left", {"tuck": 1.0, "lean": -1.0}, -1.0],
+	["tuck, lean right", {"tuck": 1.0, "lean": 1.0}, -1.0],
 	["push, foot down", {"push": 1.0, "push_phase": 0.12}, -1.0],
 	["push, foot back", {"push": 1.0, "push_phase": 0.44}, -1.0],
 	["push, foot forward", {"push": 1.0, "push_phase": 0.75}, -1.0],
@@ -19,7 +21,7 @@ const POSES := [
 	["hop for joy", {"ending": true}, 0.22],
 	["wave", {"ending": true}, 1.6],
 ]
-const COLUMNS := 6
+const COLUMNS := 7
 const MAX_LEAN := 0.78
 
 var _camera: Camera3D
@@ -44,7 +46,7 @@ func _ready() -> void:
 	add_child(sun)
 	_camera = Camera3D.new()
 	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	_camera.size = 6.0
+	_camera.size = 7.6
 	add_child(_camera)
 	for i in POSES.size():
 		var spot := Node3D.new()
