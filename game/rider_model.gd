@@ -55,6 +55,13 @@ var ending := false
 ## Moves a point on the level deck to where the tilted deck has it, in this node's space (so
 ## a rigged character's feet stay on it).
 var deck := Transform3D.IDENTITY
+## Worn by every mesh of your character (empty: their own materials). Set here, it stays on
+## when you swap the model for another.
+@export var material: Material:
+	set(v):
+		material = v
+		if is_node_ready():
+			_wear()
 ## Seconds after stepping off when the rider sits down.
 @export var sit_after := 2.2
 ## At the end, the rider waves this long before settling (and sits later).
@@ -64,6 +71,7 @@ var deck := Transform3D.IDENTITY
 const CLIPS := ["ride_idle", "lean_left", "lean_right", "tuck", "brake", "push", "stand_idle",
 	"sit_idle", "step_off", "sit_down", "hop_on", "celebrate"]
 
+var _worn: Material # the material put on last
 var _rig: RiggedRider
 var _anim: AnimationPlayer
 var _tree: AnimationTree
@@ -83,6 +91,7 @@ var _tops: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
+	_wear()
 	if get_child_count() == 0:
 		_build_placeholder()
 	elif not Engine.is_editor_hint():
@@ -95,6 +104,15 @@ func _ready() -> void:
 				# Whatever else it plays (a bare T-pose, say) would fight over the bones.
 				for mixer: AnimationMixer in find_children("*", "AnimationMixer", true, false):
 					mixer.active = false
+
+
+func _wear() -> void:
+	if get_child_count() == 0:
+		return
+	for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		if material != null or mesh.material_override == _worn:
+			mesh.material_override = material
+	_worn = material
 
 
 func _process(delta: float) -> void:

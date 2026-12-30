@@ -11,7 +11,7 @@ shader_type spatial;
 // blows in world space, and its strength 0..1 from the riding speed) every frame, so the
 // hair streams back and ripples a little at speed, and just hangs and breathes when still.
 //
-// The amounts are in the mesh's own units (metres for a model at real size).
+// The amounts are in metres, whatever units the mesh itself is in.
 
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap, hint_default_white;
 uniform vec4 albedo : source_color = vec4(1.0);
@@ -56,12 +56,13 @@ void vertex() {
 	wind = wl > 0.0001 ? wind / wl : vec3(0.0, 0.0, 1.0);
 	vec3 up = vec3(0.0, 1.0, 0.0);
 	vec3 side = normalize(cross(wind, up) + vec3(0.0001));
-	float phase = TIME * ripple_speed - dot(VERTEX, -wind) / max(ripple_length, 0.001);
+	float size = max(length(MODEL_MATRIX[0].xyz), 0.000001); // metres for one unit of the mesh
+	float phase = TIME * ripple_speed - dot(VERTEX * size, -wind) / max(ripple_length, 0.001);
 	float ripple = sin(phase) + 0.5 * sin(phase * 1.7 + 1.3);
 	vec3 offset = wind * stream_amount * strength * (0.8 + 0.2 * sin(TIME * 2.3));
 	offset += (side * 0.7 + up * 0.5) * ripple * ripple_amount * strength;
-	offset += (side * sin(TIME * 1.1 + VERTEX.y * 3.0) + wind * 0.5 * sin(TIME * 0.7)) * idle_amount * (1.0 - strength);
-	VERTEX += offset * w;
+	offset += (side * sin(TIME * 1.1 + VERTEX.y * size * 3.0) + wind * 0.5 * sin(TIME * 0.7)) * idle_amount * (1.0 - strength);
+	VERTEX += offset * w / size;
 }
 
 void fragment() {
